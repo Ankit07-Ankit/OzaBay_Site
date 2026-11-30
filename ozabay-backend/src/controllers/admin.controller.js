@@ -396,7 +396,7 @@ const replyToSupportMessage = async (req, res, next) => {
         $push: { replies: { sender: "admin", message: value.message, createdAt: new Date() } },
         $set: { status: "Replied" },
       },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!ticket) return res.status(404).json({ message: "Support message not found." });
     return res.status(200).json({ message: "Reply sent to the customer.", ticket });

@@ -95,6 +95,18 @@ export default function VendorDashboard({ account, request }) {
   const [reviews, setReviews] = useState([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [reviewReply, setReviewReply] = useState({});
+  const [analytics, setAnalytics] = useState({
+    totalRevenue: 0,
+    totalOrders: 0,
+    averageOrderValue: 0,
+    topProducts: [],
+    monthlyRevenue: [],
+  });
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [analyticsError, setAnalyticsError] = useState("");
+  const [productQA, setProductQA] = useState([]);
+  const [qaLoading, setQaLoading] = useState(true);
+  const [qaReply, setQaReply] = useState({});
   const [supportTickets, setSupportTickets] = useState([]);
   const [supportLoading, setSupportLoading] = useState(true);
   const [supportUnreadCount, setSupportUnreadCount] = useState(0);
@@ -167,6 +179,63 @@ export default function VendorDashboard({ account, request }) {
       setOrdersError(requestError.message || "Unable to load product reviews.");
     } finally {
       setReviewsLoading(false);
+    }
+  };
+
+  const loadAnalytics = async () => {
+    setAnalyticsLoading(true);
+    setAnalyticsError("");
+    try {
+      const result = await request("/analytics");
+      setAnalytics({
+        totalRevenue: result.totalRevenue || 0,
+        totalOrders: result.totalOrders || 0,
+        averageOrderValue: result.averageOrderValue || 0,
+        topProducts: Array.isArray(result.topProducts) ? result.topProducts : [],
+        monthlyRevenue: Array.isArray(result.monthlyRevenue) ? result.monthlyRevenue : [],
+      });
+    } catch (requestError) {
+      setAnalyticsError(requestError.message || "Unable to load sales analytics.");
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
+  const loadProductQA = async () => {
+    setQaLoading(true);
+    try {
+      const result = await request("/qa");
+      setProductQA(Array.isArray(result.qa) ? result.qa : []);
+    } catch (requestError) {
+      console.warn("Unable to load product Q&A:", requestError.message);
+    } finally {
+      setQaLoading(false);
+    }
+  };
+
+  const submitQAAnswer = async (qaItem) => {
+    const answer = (qaReply[qaItem._id] || "").trim();
+    if (!answer) return;
+    setOrderActionId(`qa:${qaItem._id}`);
+    setOrdersError("");
+    setOrdersNotice("");
+    try {
+      const result = await request(`/products/${qaItem.productId}/qa/${qaItem._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answer }),
+      });
+      setProductQA((current) =>
+        current.map((item) =>
+          item._id === qaItem._id ? { ...item, ...result.qa } : item,
+        ),
+      );
+      setQaReply((current) => ({ ...current, [qaItem._id]: "" }));
+      setOrdersNotice("Answer published to the product page.");
+    } catch (requestError) {
+      setOrdersError(requestError.message || "Unable to submit answer.");
+    } finally {
+      setOrderActionId("");
     }
   };
 
@@ -416,6 +485,8 @@ export default function VendorDashboard({ account, request }) {
     loadLocations();
     loadOrders();
     loadReviews();
+    loadAnalytics();
+    loadProductQA();
     loadSupportMessages();
     refreshSupportUnreadCount();
   }, []);
@@ -1945,9 +2016,182 @@ export default function VendorDashboard({ account, request }) {
         )}
       </section>
 
+      {/* ── Vendor Product Q&A ── */}
+      <section className="vendor-reviews-section" id="vendor-qa">
+        <div className="vendor-orders-header">
+          <div>
+            <p className="eyebrow">Customer Questions</p>
+            <h2>Product Q&amp;A</h2>
+          </div>
+          <button
+            type="button"
+            className="v-action-btn v-action-btn--ghost vendor-orders-refresh"
+            onClick={loadProductQA}
+            disabled={qaLoading}
+          >
+            {qaLoading ? "Refreshing…" : "Refresh Q&A"}
+          </button>
+        </div>
+
+        {qaLoading ? (
+          <p className="vendor-orders-empty">Loading customer questions…</p>
+        ) : productQA.length === 0 ? (
+          <p className="vendor-orders-empty">No customer questions yet. Questions asked on your product pages will appear here.</p>
+        ) : (
+          <div className="vendor-review-list">
+            {productQA.map((item) => (
+              <article key={item._id} className="vendor-review-card">
+                <div className="vendor-review-card__head">
+                  <div>
+                    <strong>{item.productName}</strong>
+                    <span>Asked by {item.questionByName} · {formatUploadDate(item.createdAt)}</span>
+                  </div>
+                  <span className={`vendor-order-badge ${item.answer ? "is-delivered" : ""}`}>
+                    {item.answer ? "Answered" : "Awaiting answer"}
+                  </span>
+                </div>
+                <p className="vendor-review-card__feedback">Q: {item.question}</p>
+
+                {item.answer && (
+                  <div className="vendor-review-replies">
+                    <div className="vendor-review-reply">
+                      <strong>Your Answer</strong>
+                      <span>{item.answerAt ? formatUploadDate(item.answerAt) : ""}</span>
+                      <p>{item.answer}</p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="vendor-review-reply-form">
+                  <textarea
+                    rows={2}
+                    maxLength={2000}
+                    placeholder={item.answer ? "Update your answer…" : "Write an answer for customers…"}
+                    value={qaReply[item._id] || ""}
+                    onChange={(event) => setQaReply((current) => ({
+                      ...current,
+                      [item._id]: event.target.value,
+                    }))}
+                  />
+                  <button
+                    type="button"
+                    className="v-action-btn v-action-btn--primary"
+                    disabled={orderActionId === `qa:${item._id}` || !(qaReply[item._id] || "").trim()}
+                    onClick={() => submitQAAnswer(item)}
+                  >
+                    {orderActionId === `qa:${item._id}` ? "Saving…" : item.answer ? "Update answer" : "Publish answer"}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ── Vendor Sales Analytics ── */}
+      <section className="vendor-analytics-section" id="vendor-analytics">
+        <div className="vendor-orders-header">
+          <div>
+            <p className="eyebrow">Studio Performance</p>
+            <h2>Sales Analytics</h2>
+          </div>
+          <button
+            type="button"
+            className="v-action-btn v-action-btn--ghost vendor-orders-refresh"
+            onClick={loadAnalytics}
+            disabled={analyticsLoading}
+          >
+            {analyticsLoading ? "Refreshing…" : "Refresh analytics"}
+          </button>
+        </div>
+
+        {analyticsError && (
+          <div className="vendor-alert vendor-alert--error" role="alert">
+            <span>⚠️</span> {analyticsError}
+          </div>
+        )}
+
+        {analyticsLoading ? (
+          <p className="vendor-orders-empty">Calculating sales analytics…</p>
+        ) : (
+          <div className="vendor-analytics-body">
+            <div className="vendor-analytics-kpis">
+              <div className="vendor-analytics-kpi">
+                <span>Total Revenue</span>
+                <strong>{formatPrice(analytics.totalRevenue)}</strong>
+                <small>Excludes cancelled items</small>
+              </div>
+              <div className="vendor-analytics-kpi">
+                <span>Total Orders</span>
+                <strong>{analytics.totalOrders}</strong>
+                <small>Orders with your pieces</small>
+              </div>
+              <div className="vendor-analytics-kpi">
+                <span>Avg. Order Value</span>
+                <strong>{formatPrice(analytics.averageOrderValue)}</strong>
+                <small>Revenue per order</small>
+              </div>
+            </div>
+
+            <div className="vendor-analytics-grid">
+              <div className="vendor-analytics-panel">
+                <h3>Monthly Revenue (Last 6 Months)</h3>
+                {(() => {
+                  const maxRev = Math.max(1, ...analytics.monthlyRevenue.map((m) => m.revenue));
+                  return (
+                    <div className="vendor-bar-chart">
+                      {analytics.monthlyRevenue.map((m) => (
+                        <div key={m.month} className="vendor-bar-chart__col">
+                          <span className="vendor-bar-chart__val">
+                            {m.revenue > 0 ? formatPrice(m.revenue) : "₹0"}
+                          </span>
+                          <div className="vendor-bar-chart__track">
+                            <div
+                              className="vendor-bar-chart__fill"
+                              style={{ height: `${Math.max(4, Math.round((m.revenue / maxRev) * 100))}%` }}
+                            />
+                          </div>
+                          <span className="vendor-bar-chart__label">{m.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div className="vendor-analytics-panel">
+                <h3>Top Products</h3>
+                {analytics.topProducts.length === 0 ? (
+                  <p className="vendor-orders-empty">No completed product sales yet.</p>
+                ) : (
+                  <table className="vendor-top-products-table">
+                    <thead>
+                      <tr>
+                        <th>Piece</th>
+                        <th>Qty</th>
+                        <th>Revenue</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analytics.topProducts.map((item, idx) => (
+                        <tr key={`${item.name}-${idx}`}>
+                          <td>{item.name}</td>
+                          <td>{item.qty}</td>
+                          <td><strong>{formatPrice(item.revenue)}</strong></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* ── Vendor Studio Orders ── */}
       <section className="vendor-orders-section" id="vendor-orders">
-        <div className="vendor-orders-header" id="vendor-analytics">
+        <div className="vendor-orders-header">
           <div>
             <p className="eyebrow">Studio Dispatch & Performance</p>
             <h2>Orders & Sales</h2>

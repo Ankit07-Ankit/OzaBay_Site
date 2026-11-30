@@ -88,6 +88,8 @@ const orderSchema = new mongoose.Schema(
     },
     items: { type: [orderItemSchema], required: true },
     total: { type: Number, required: true, min: 0 },
+    couponCode: { type: String, default: "" },
+    discountAmount: { type: Number, default: 0, min: 0 },
     paymentMethod: {
       type: String,
       enum: ["Cash on delivery", "Razorpay"],

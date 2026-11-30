@@ -2272,3 +2272,143 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Vendor Sales Analytics ─────────────────────────────────────────────────── */
+.vendor-analytics-section {
+  margin-top: 32px;
+  padding: 28px;
+  background: #fff;
+  border: 1px solid rgba(10, 34, 67, 0.1);
+  border-radius: 16px;
+}
+
+.vendor-analytics-body {
+  display: grid;
+  gap: 24px;
+  margin-top: 18px;
+}
+
+.vendor-analytics-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.vendor-analytics-kpi {
+  padding: 18px 20px;
+  background: #f8f6f1;
+  border: 1px solid rgba(10, 34, 67, 0.08);
+  border-radius: 12px;
+  display: grid;
+  gap: 4px;
+}
+
+.vendor-analytics-kpi span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #6b7280;
+}
+
+.vendor-analytics-kpi strong {
+  font-size: 26px;
+  color: #071a36;
+  font-family: Georgia, serif;
+}
+
+.vendor-analytics-kpi small {
+  font-size: 12px;
+  color: #8a919c;
+}
+
+.vendor-analytics-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 20px;
+}
+
+.vendor-analytics-panel {
+  padding: 20px;
+  border: 1px solid rgba(10, 34, 67, 0.08);
+  border-radius: 12px;
+  background: #fcfbf8;
+}
+
+.vendor-analytics-panel h3 {
+  margin: 0 0 16px;
+  font-size: 15px;
+  color: #071a36;
+}
+
+.vendor-bar-chart {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+  align-items: end;
+  height: 180px;
+}
+
+.vendor-bar-chart__col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+}
+
+.vendor-bar-chart__val {
+  font-size: 10px;
+  color: #4b5563;
+  white-space: nowrap;
+}
+
+.vendor-bar-chart__track {
+  flex: 1;
+  width: 100%;
+  max-width: 34px;
+  background: rgba(10, 34, 67, 0.06);
+  border-radius: 6px 6px 0 0;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.vendor-bar-chart__fill {
+  width: 100%;
+  background: linear-gradient(180deg, #0a2243 0%, #1d4e89 100%);
+  border-radius: 6px 6px 0 0;
+  transition: height 0.3s ease;
+}
+
+.vendor-bar-chart__label {
+  font-size: 10px;
+  color: #6b7280;
+  text-align: center;
+}
+
+.vendor-top-products-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.vendor-top-products-table th,
+.vendor-top-products-table td {
+  text-align: left;
+  padding: 9px 8px;
+  border-bottom: 1px solid rgba(10, 34, 67, 0.08);
+}
+
+.vendor-top-products-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6b7280;
+}
+
+@media (max-width: 900px) {
+  .vendor-analytics-kpis,
+  .vendor-analytics-grid {
+    grid-template-columns: 1fr;
+  }
+}

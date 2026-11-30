@@ -17,6 +17,7 @@ import {
   deleteSupportMessage,
 } from "../controllers/admin.controller.js";
 import { getStudioReference } from "../controllers/studio-brief.controller.js";
+import { createCoupon, listCoupons, setCouponActive } from "../controllers/coupon.controller.js";
 import requireAdmin from "../middleware/admin.middleware.js";
 import {
   listAdminProductReviews,
@@ -38,6 +39,9 @@ adminRouter.get("/orders", listOrders);
 adminRouter.patch("/accounts/:accountId/status", updateAccountStatus);
 adminRouter.delete("/accounts/:accountId", deleteAccount);
 adminRouter.get("/products", listProducts);
+adminRouter.get("/coupons", listCoupons);
+adminRouter.post("/coupons", createCoupon);
+adminRouter.patch("/coupons/:couponId", setCouponActive);
 adminRouter.delete("/products/:productId", deleteProduct);
 adminRouter.get("/support/unread-count", getSupportUnreadCount);
 adminRouter.get("/support", listSupportMessages);

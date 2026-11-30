@@ -28,6 +28,8 @@ import {
   listVendorProductReviews,
   replyToVendorProductReview,
 } from "../controllers/product-review.controller.js";
+import { getVendorAnalytics } from "../controllers/vendor-analytics.controller.js";
+import { answerQuestion, listVendorProductQA } from "../controllers/product-qa.controller.js";
 import {
   createSupportMessage,
   getSupportUnreadCount,
@@ -39,9 +41,12 @@ const vendorRouter = Router();
 
 vendorRouter.use(requireAuth, requireVendor);
 vendorRouter.get("/products", listProducts);
+vendorRouter.get("/analytics", getVendorAnalytics);
 vendorRouter.get("/orders", listVendorOrders);
 vendorRouter.get("/reviews", listVendorProductReviews);
 vendorRouter.post("/reviews/:reviewId/replies", replyToVendorProductReview);
+vendorRouter.get("/qa", listVendorProductQA);
+vendorRouter.patch("/products/:productId/qa/:qaId", answerQuestion);
 vendorRouter.get("/support", listSupportMessages);
 vendorRouter.get("/support/unread-count", getSupportUnreadCount);
 vendorRouter.post("/support", createSupportMessage);

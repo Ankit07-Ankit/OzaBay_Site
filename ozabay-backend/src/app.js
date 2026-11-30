@@ -10,6 +10,8 @@ import userProductRouter from "./routes/user-product.routes.js";
 import geocodeRouter from "./routes/geocode.routes.js";
 import adminRouter from "./routes/admin.routes.js";
 import supportRouter from "./routes/support.routes.js";
+import couponRouter from "./routes/coupon.routes.js";
+import productQARouter from "./routes/product-qa.routes.js";
 import cookieParser from "cookie-parser";
 import { getVendorProductUploadDirectory } from "./middleware/vendor-product-upload.js";
 
@@ -64,6 +66,8 @@ app.use("/api/vendor", vendorRouter);
 app.use("/api/geocode", geocodeRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/support", supportRouter);
+app.use("/api/coupons", couponRouter);
+app.use("/api/products/:productId/qa", productQARouter);
 
 app.get("/favicon.ico", (req, res) => {
   res.type("image/svg+xml").send(

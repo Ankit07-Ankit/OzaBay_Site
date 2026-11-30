@@ -330,6 +330,7 @@ export default function App() {
   });
   const [filter, setFilter] = useState("All");
   const [sort, setSort] = useState("featured");
+  const [minStars, setMinStars] = useState(0);
   const [query, setQuery] = useState("");
   const [priceBand, setPriceBand] = useState(null);
   const [modal, setModal] = useState(null);
@@ -482,14 +483,21 @@ export default function App() {
           (!priceBand ||
             ((priceBand.min == null || p.priceValue >= priceBand.min) &&
               (priceBand.max == null || p.priceValue < priceBand.max))) &&
+          (!minStars || (reviewSummaries[p.id]?.averageRating || 0) >= minStars) &&
           score !== null,
       )
       .map(({ product }) => product);
     if (sort === "price-low") list.sort((a, b) => a.priceValue - b.priceValue);
     if (sort === "price-high") list.sort((a, b) => b.priceValue - a.priceValue);
     if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === "top-rated")
+      list.sort(
+        (a, b) =>
+          (reviewSummaries[b.id]?.averageRating || 0) -
+          (reviewSummaries[a.id]?.averageRating || 0),
+      );
     return list;
-  }, [scoredProducts, filter, sort, priceBand]);
+  }, [scoredProducts, filter, sort, priceBand, minStars, reviewSummaries]);
   const visible = shown.slice(0, page * perPage);
   const totalPages = Math.max(1, Math.ceil(shown.length / perPage));
   const cartCount = cart.reduce((n, p) => n + p.qty, 0);
@@ -623,7 +631,7 @@ export default function App() {
   }, [account?.accountType, navigate]);
   useEffect(() => {
     setPage(1);
-  }, [filter, query, sort, priceBand]);
+  }, [filter, query, sort, priceBand, minStars]);
   useEffect(() => {
     if (cartOwner !== (account?.id || null)) return;
     if (!account?.id) {
@@ -1188,8 +1196,18 @@ export default function App() {
     }
     return result;
   };
+  // ── Coupon state ──
+  const [couponCode, setCouponCode] = useState("");
+  const [couponDiscount, setCouponDiscount] = useState(0);
+  const [couponMsg, setCouponMsg] = useState("");
+  const [couponValid, setCouponValid] = useState(false);
+  const [couponBusy, setCouponBusy] = useState(false);
+
   const { checkout, setCheckout, placedOrder, checkoutBusy, checkoutError, placeOrder } = useCheckout({
-    account, cart, requestAuthenticatedApi,
+    account,
+    cart,
+    couponCode: couponValid ? couponCode : "",
+    requestAuthenticatedApi,
     onSignIn() {
       pendingCheckoutAuth.current = true;
       setAuthView("signin");
@@ -1198,9 +1216,39 @@ export default function App() {
     onComplete(order) {
       setOrders((current) => [order, ...current.filter((item) => item.id !== order.id)]);
       setCart([]);
+      setCouponCode("");
+      setCouponDiscount(0);
+      setCouponMsg("");
+      setCouponValid(false);
       setModal("order-success");
     },
   });
+
+  const applyCoupon = async () => {
+    const code = couponCode.trim();
+    if (!code) return;
+    setCouponBusy(true);
+    setCouponMsg("");
+    setCouponValid(false);
+    setCouponDiscount(0);
+    try {
+      const result = await requestAuthenticatedApi("/coupons/validate", {
+        method: "POST",
+        body: JSON.stringify({ code, orderTotal: cartTotal }),
+      });
+      if (result.valid) {
+        setCouponDiscount(result.discountAmount || 0);
+        setCouponValid(true);
+      }
+      setCouponMsg(result.message || "");
+    } catch (err) {
+      setCouponMsg(err.message || "Unable to validate coupon.");
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  const finalTotal = Math.max(0, cartTotal - couponDiscount);
 
   const geocodeDeliveryLocation = (coordinates) =>
     requestAuthenticatedApi("/geocode", {
@@ -1915,10 +1963,25 @@ export default function App() {
                       onChange={(event) => setSort(event.target.value)}
                     >
                       <option value="featured">Featured</option>
+                      <option value="top-rated">Top rated ★</option>
                       <option value="price-low">Price: low to high</option>
                       <option value="price-high">Price: high to low</option>
                       <option value="name">Name</option>
                     </select>
+                  </div>
+                  {/* Star filter chips */}
+                  <div className="star-filter-row">
+                    <span className="star-filter-row__label">Min rating:</span>
+                    {[0, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        className={"star-chip" + (minStars === star ? " is-active" : "")}
+                        onClick={() => setMinStars(star)}
+                        aria-label={star === 0 ? "Any rating" : `${star} stars and above`}
+                      >
+                        {star === 0 ? "Any" : `${star}★+`}
+                      </button>
+                    ))}
                   </div>
                 </div>
                 {/* Loading state */}
@@ -2639,6 +2702,12 @@ export default function App() {
                   key={modal.product.id || modal.product.name}
                   product={modal.product}
                   reviewRefreshToken={reviewRefreshToken}
+                  account={account}
+                  requestAuthenticatedApi={requestAuthenticatedApi}
+                  onSignIn={() => {
+                    setModal(null);
+                    setAuthView("signin");
+                  }}
                   onClose={() => setModal(null)}
                   onAdd={(p) => {
                     if (add(p)) setModal("cart");
@@ -3368,10 +3437,56 @@ export default function App() {
                         <span>Shipping</span>
                         <span className="checkout-totals__free">Free</span>
                       </div>
+                      {couponDiscount > 0 && (
+                        <div className="checkout-totals__row checkout-totals__row--discount">
+                          <span>Coupon ({couponCode})</span>
+                          <span className="checkout-totals__saving">− {money(couponDiscount)}</span>
+                        </div>
+                      )}
                       <div className="checkout-totals__row checkout-totals__row--total">
                         <strong>Total</strong>
-                        <strong>{money(cartTotal)}</strong>
+                        <strong>{money(finalTotal)}</strong>
                       </div>
+                    </div>
+
+                    {/* Coupon code input */}
+                    <div className="checkout-coupon">
+                      <p className="checkout-coupon__label">Have a coupon?</p>
+                      <div className="checkout-coupon__row">
+                        <input
+                          className="checkout-coupon__input"
+                          placeholder="Enter code"
+                          value={couponCode}
+                          onChange={(e) => {
+                            setCouponCode(e.target.value.toUpperCase());
+                            if (couponValid) {
+                              setCouponValid(false);
+                              setCouponDiscount(0);
+                              setCouponMsg("");
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              applyCoupon();
+                            }
+                          }}
+                          disabled={couponBusy}
+                        />
+                        <button
+                          type="button"
+                          className="checkout-coupon__btn"
+                          onClick={applyCoupon}
+                          disabled={couponBusy || !couponCode.trim()}
+                        >
+                          {couponBusy ? "…" : "Apply"}
+                        </button>
+                      </div>
+                      {couponMsg && (
+                        <p className={"checkout-coupon__msg" + (couponValid ? " checkout-coupon__msg--ok" : " checkout-coupon__msg--err")}>
+                          {couponMsg}
+                        </p>
+                      )}
                     </div>
 
                     {/* Trust badges */}
@@ -3570,7 +3685,7 @@ export default function App() {
                               : "Place order"}
                         </span>
                         <span className="checkout-submit__amount">
-                          {money(cartTotal)}
+                          {money(finalTotal)}
                         </span>
                         <span className="checkout-submit__arrow">↗</span>
                       </button>

@@ -312,7 +312,7 @@ const googleLogin = async (req, res) => {
           },
         },
         {
-          new: true,
+          returnDocument: "after",
           runValidators: true,
           setDefaultsOnInsert: true,
           upsert: true,
@@ -334,7 +334,7 @@ const googleLogin = async (req, res) => {
       user = await userModel.findOneAndUpdate(
         { _id: user._id, verified: false, isBlocked: { $ne: true } },
         { $set: { verified: true }, $unset: { password: 1 } },
-        { new: true },
+        { returnDocument: "after" },
       ) || await userModel.findOne({ email, verified: true, isBlocked: { $ne: true } });
       if (!user) return res.status(403).json({ message: "Account is unavailable" });
     }

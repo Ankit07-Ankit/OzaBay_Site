@@ -10,6 +10,9 @@ export default function ProductDetail({
   onSpace,
   onReview,
   reviewRefreshToken,
+  account,
+  requestAuthenticatedApi,
+  onSignIn,
 }) {
   const [tab, setTab] = useState("story");
   const [selectedMedia, setSelectedMedia] = useState("image:0");
@@ -18,6 +21,12 @@ export default function ProductDetail({
   const [reviewSummary, setReviewSummary] = useState({ averageRating: 0, reviewCount: 0 });
   const [reviewError, setReviewError] = useState("");
   const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [qa, setQa] = useState([]);
+  const [qaLoading, setQaLoading] = useState(false);
+  const [qaError, setQaError] = useState("");
+  const [qaNotice, setQaNotice] = useState("");
+  const [question, setQuestion] = useState("");
+  const [qaBusy, setQaBusy] = useState(false);
   const images = Array.isArray(product.images) ? product.images.map(apiUrl) : [];
   const uploadedMedia = product.vendorProduct
     && (images.length > 0 || Boolean(product.video));
@@ -55,6 +64,51 @@ export default function ProductDetail({
       active = false;
     };
   }, [product.id, reviewRefreshToken]);
+
+  useEffect(() => {
+    if (tab !== "qa") return undefined;
+    let active = true;
+    setQaLoading(true);
+    setQaError("");
+    fetch(apiUrl(`/api/products/${encodeURIComponent(product.id)}/qa`))
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || "Unable to load questions.");
+        return result;
+      })
+      .then((result) => active && setQa(Array.isArray(result.qa) ? result.qa : []))
+      .catch((error) => active && setQaError(error.message))
+      .finally(() => active && setQaLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [product.id, tab]);
+
+  const submitQuestion = async (event) => {
+    event.preventDefault();
+    const text = question.trim();
+    if (!text) return;
+    if (!account) {
+      onSignIn?.();
+      return;
+    }
+    setQaBusy(true);
+    setQaError("");
+    setQaNotice("");
+    try {
+      const result = await requestAuthenticatedApi(`/products/${encodeURIComponent(product.id)}/qa`, {
+        method: "POST",
+        body: JSON.stringify({ question: text }),
+      });
+      setQa((current) => [result.qa, ...current]);
+      setQuestion("");
+      setQaNotice("Question posted. The maker will answer here.");
+    } catch (error) {
+      setQaError(error.message || "Unable to post your question.");
+    } finally {
+      setQaBusy(false);
+    }
+  };
 
   const selectMedia = (media) => {
     setSelectedMedia(media);
@@ -202,6 +256,7 @@ export default function ProductDetail({
             <button className={tab === "story" ? "is-active" : ""} onClick={() => setTab("story")}>Story</button>
             <button className={tab === "details" ? "is-active" : ""} onClick={() => setTab("details")}>Details</button>
             <button className={tab === "reviews" ? "is-active" : ""} onClick={() => setTab("reviews")}>Reviews</button>
+            <button className={tab === "qa" ? "is-active" : ""} onClick={() => setTab("qa")}>Q&amp;A</button>
           </div>
           {tab === "story" && (
             <div className="tab-panel">
@@ -246,6 +301,38 @@ export default function ProductDetail({
               <button className="text-link" onClick={() => onReview(product)}>
                 Rate this product & share feedback ↗
               </button>
+            </div>
+          )}
+          {tab === "qa" && (
+            <div className="tab-panel pdp-qa">
+              <form className="pdp-qa__form" onSubmit={submitQuestion}>
+                <textarea
+                  value={question}
+                  onChange={(event) => setQuestion(event.target.value)}
+                  maxLength={1000}
+                  rows={2}
+                  placeholder="Ask the maker about size, materials, shipping…"
+                  aria-label="Your question"
+                />
+                <button type="submit" className="text-link" disabled={qaBusy || !question.trim()}>
+                  {qaBusy ? "Posting…" : account ? "Ask a question ↗" : "Sign in to ask ↗"}
+                </button>
+              </form>
+              {qaNotice && <p role="status">{qaNotice}</p>}
+              {qaError && <p role="alert">{qaError}</p>}
+              {qaLoading && <p>Loading questions…</p>}
+              {!qaLoading && !qaError && qa.length === 0 && <p>No questions yet. Be the first to ask.</p>}
+              {qa.map((item) => (
+                <div key={item._id} className="pdp-qa__item">
+                  <strong>Q: {item.question}</strong>
+                  <small>{item.questionByName}</small>
+                  {item.answer ? (
+                    <p className="pdp-qa__answer"><b>Maker:</b> {item.answer}</p>
+                  ) : (
+                    <p className="pdp-qa__pending">Awaiting the maker's answer.</p>
+                  )}
+                </div>
+              ))}
             </div>
           )}
           <button className="hero-action" onClick={() => onAdd(product)}>

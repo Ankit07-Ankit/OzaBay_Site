@@ -71,7 +71,7 @@ const createOrUpdateProductReview = async (req, res, next) => {
           feedback: req.body.feedback,
         },
       },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+      { returnDocument: "after", upsert: true, runValidators: true, setDefaultsOnInsert: true },
     ).select("userName rating feedback createdAt").lean();
 
     const summaries = await getReviewSummary([req.params.productId]);
@@ -167,7 +167,7 @@ const replyToAdminProductReview = async (req, res, next) => {
     const review = await ProductReview.findByIdAndUpdate(
       req.params.reviewId,
       { $set: { adminReply: { message, repliedAt: new Date() } } },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!review) return res.status(404).json({ message: "Review not found." });
     return res.status(200).json({ message: "Reply sent.", review });

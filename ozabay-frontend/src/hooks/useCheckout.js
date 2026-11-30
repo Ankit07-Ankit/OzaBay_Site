@@ -40,7 +40,7 @@ const loadRazorpay = () =>
     document.body.appendChild(script);
   });
 
-export default function useCheckout({ account, cart, requestAuthenticatedApi, onComplete, onSignIn }) {
+export default function useCheckout({ account, cart, couponCode = "", requestAuthenticatedApi, onComplete, onSignIn }) {
   const [checkout, setCheckout] = useState(() => checkoutFor(account));
   const [placedOrder, setPlacedOrder] = useState(null);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
@@ -108,6 +108,7 @@ export default function useCheckout({ account, cart, requestAuthenticatedApi, on
         items: cart.map((item) => ({ productId: item.id, quantity: item.qty })),
         customer,
         paymentMethod: payment,
+        ...(couponCode ? { couponCode } : {}),
       };
       const checkoutAttemptId = await checkoutAttempt(account.id, payload);
       const { order, razorpay } = await requestAuthenticatedApi("/orders", {

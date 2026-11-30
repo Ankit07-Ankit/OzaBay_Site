@@ -2049,3 +2049,26 @@ body{overflow-x:hidden}
     gap: 8px;
   }
 }
+
+/* Rating filter, coupon, product Q&A */
+.star-filter-row{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.star-filter-row__label{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8a919c}
+.star-chip{border:1px solid var(--line);background:#fff;color:var(--navy);padding:6px 12px;font-size:11px;cursor:pointer;transition:background .2s,color .2s}
+.star-chip.is-active{background:var(--navy);color:#fff;border-color:var(--navy)}
+.checkout-coupon{margin:16px 0;display:grid;gap:8px}
+.checkout-coupon__label{margin:0;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8a919c}
+.checkout-coupon__row{display:flex;gap:8px}
+.checkout-coupon__input{flex:1;min-width:0;border:1px solid var(--line);padding:10px 12px;text-transform:uppercase;letter-spacing:.06em}
+.checkout-coupon__btn{border:1px solid var(--navy);background:var(--navy);color:#fff;padding:0 18px;cursor:pointer}
+.checkout-coupon__btn:disabled{opacity:.5;cursor:not-allowed}
+.checkout-coupon__msg{margin:0;font-size:11px}
+.checkout-coupon__msg--ok,.checkout-totals__saving{color:#2f7d4f}
+.checkout-coupon__msg--err{color:#b3392f}
+.pdp-qa{display:grid;gap:12px}
+.pdp-qa__form{display:grid;gap:8px}
+.pdp-qa__form textarea{width:100%;border:1px solid var(--line);padding:10px;resize:vertical;font:inherit}
+.pdp-qa__form .text-link{justify-self:start}
+.pdp-qa__item{padding-bottom:10px;border-bottom:1px solid var(--line);display:grid;gap:3px}
+.pdp-qa__item strong{color:var(--navy)}
+.pdp-qa__answer{margin:4px 0 0;color:var(--navy)}
+.pdp-qa__pending{margin:4px 0 0;font-style:italic;color:#9097a1}

@@ -88,7 +88,7 @@ export const replyToSupportMessage = async (req, res, next) => {
         $set: { status: "Open" },
         $max: { userReadAt: new Date() },
       },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!ticket) return res.status(404).json({ message: "Support message not found." });
     return res.status(200).json({ message: "Reply sent.", ticket });

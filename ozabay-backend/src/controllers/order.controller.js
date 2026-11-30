@@ -10,6 +10,8 @@ import {
 import Order from "../models/order.model.js";
 import User from "../models/user.model.js";
 import VendorProduct from "../models/vendor-product.model.js";
+import Coupon from "../models/coupon.model.js";
+import { incrementCouponUsage } from "./coupon.controller.js";
 import sendEmail from "../services/email.service.js";
 
 const checkoutSchema = Joi.object({
@@ -38,6 +40,7 @@ const checkoutSchema = Joi.object({
   paymentMethod: Joi.string()
     .valid("Cash on delivery", "Razorpay")
     .required(),
+  couponCode: Joi.string().trim().max(50).allow("").optional(),
 });
 
 const verifyPaymentSchema = Joi.object({
@@ -324,11 +327,13 @@ const buildOrderItems = async (requestedItems) => {
   };
 };
 
-const checkoutFingerprint = ({ items, customer, paymentMethod }) => {
+const checkoutFingerprint = ({ items, customer, paymentMethod, couponCode = "" }) => {
   const lines = items.map(({ productId, quantity }) => [productId, quantity])
     .sort(([first], [second]) => first.localeCompare(second));
   const details = ["name", "email", "phone", "address", "city", "pincode"].map((key) => customer[key]);
-  return crypto.createHash("sha256").update(JSON.stringify([lines, details, paymentMethod])).digest("hex");
+  const base = [lines, details, paymentMethod];
+  if (couponCode) base.push(couponCode.trim().toUpperCase());
+  return crypto.createHash("sha256").update(JSON.stringify(base)).digest("hex");
 };
 
 const respondToCheckout = async (res, order, fingerprint, created = false) => {
@@ -420,13 +425,43 @@ const createOrder = async (req, res, next) => {
       });
     }
 
+    let appliedCouponCode = "";
+    let discountAmount = 0;
+    let finalTotal = checkout.total;
+
+    if (value.couponCode && value.couponCode.trim()) {
+      const normalizedCode = value.couponCode.trim().toUpperCase();
+      const coupon = await Coupon.findOne({ code: normalizedCode, isActive: true });
+      if (!coupon) {
+        return res.status(400).json({ message: "This coupon code is invalid or expired." });
+      }
+      if (coupon.expiresAt && coupon.expiresAt < new Date()) {
+        return res.status(400).json({ message: "This coupon has expired." });
+      }
+      if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses) {
+        return res.status(400).json({ message: "This coupon has reached its usage limit." });
+      }
+      if (checkout.total < coupon.minOrderAmount) {
+        return res.status(400).json({
+          message: `This coupon requires a minimum order of ₹${coupon.minOrderAmount.toLocaleString("en-IN")}.`,
+        });
+      }
+      discountAmount = coupon.discountType === "percent"
+        ? Math.round((checkout.total * coupon.discountValue) / 100)
+        : Math.min(coupon.discountValue, checkout.total);
+      finalTotal = Math.max(0, checkout.total - discountAmount);
+      appliedCouponCode = coupon.code;
+    }
+
     await updateCustomerDeliveryDetails(req.authUserId, value.customer);
     const order = new Order({
       ...attempt,
       checkoutFingerprint: fingerprint,
       customer: value.customer,
       items: checkout.items,
-      total: checkout.total,
+      total: finalTotal,
+      couponCode: appliedCouponCode,
+      discountAmount,
       paymentMethod: value.paymentMethod,
       paymentStatus:
         value.paymentMethod === "Razorpay" ? "pending" : "unpaid",
@@ -435,7 +470,7 @@ const createOrder = async (req, res, next) => {
         method: value.paymentMethod === "Cash on delivery"
           ? "Cash on delivery"
           : "",
-        amount: checkout.total,
+        amount: finalTotal,
         currency: "INR",
         status: value.paymentMethod === "Razorpay" ? "pending" : "unpaid",
       },
@@ -450,6 +485,9 @@ const createOrder = async (req, res, next) => {
       const winner = await Order.findOne(attempt);
       if (!winner) throw error;
       return await respondToCheckout(res, winner, fingerprint);
+    }
+    if (appliedCouponCode) {
+      await incrementCouponUsage(appliedCouponCode);
     }
     if (order.paymentMethod === "Cash on delivery") await sendOrderPlacedEmail(order.toObject());
     return await respondToCheckout(res, order, fingerprint, true);
@@ -799,7 +837,7 @@ const cancelCustomerOrder = async (req, res, next) => {
       update,
       {
         arrayFilters: [{ "item.fulfillmentStatus": { $ne: "Delivered" } }],
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );
@@ -880,7 +918,7 @@ const requestCustomerReturn = async (req, res, next) => {
             "item.returnRequest.status": { $in: ["none", "rejected", null] },
           },
         ],
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );
@@ -976,7 +1014,7 @@ const requestCustomerItemCancellation = async (req, res, next) => {
             "item.cancellationRequest.status": { $in: ["none", "rejected", null] },
           },
         ],
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );
@@ -1118,7 +1156,7 @@ const updateVendorOrderStatus = async (req, res, next) => {
             "item.fulfillmentStatus": { $in: earlierStatuses },
           },
         ],
-        new: true,
+        returnDocument: "after",
       },
     );
     if (!order) {
@@ -1248,7 +1286,7 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
             "item.cancellationRequest.status": { $ne: "requested" },
           },
         ],
-        new: true,
+        returnDocument: "after",
       },
     );
     if (!order) {
@@ -1363,7 +1401,7 @@ const collectVendorCashOnDelivery = async (req, res, next) => {
             "item.cashOnDelivery.status": { $ne: "paid" },
           },
         ],
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );
@@ -1473,7 +1511,7 @@ const reviewVendorReturnRequest = async (req, res, next) => {
             "item.returnRequest.status": "requested",
           },
         ],
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );
@@ -1563,7 +1601,7 @@ const reviewVendorItemCancellation = async (req, res, next) => {
             "item.cancellationRequest.status": "requested",
           },
         ],
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
     );
@@ -1602,7 +1640,7 @@ const reviewVendorItemCancellation = async (req, res, next) => {
       ? await Order.findOneAndUpdate(
           { _id: order._id, orderStatus: { $ne: "Cancelled" } },
           { $set: orderUpdate },
-          { new: true, runValidators: true },
+          { returnDocument: "after", runValidators: true },
         )
       : order;
     if (!savedOrder) {
