@@ -1,13 +1,14 @@
 # Deploy OzaBay on a Proxmox VPS
 
-This setup runs the frontend, backend, MongoDB, and Caddy in Docker Compose. Caddy obtains and renews HTTPS certificates automatically.
+This setup runs the frontend, backend, and Caddy in Docker Compose, using MongoDB Atlas for the database. Caddy obtains and renews HTTPS certificates automatically.
 
 ## Before starting
 
 - Create a Linux VM on Proxmox and install Docker Engine plus the Docker Compose plugin.
 - Point the domain's DNS A record to the VM's public IP. If using IPv6, configure its AAAA record too.
 - Allow inbound TCP ports 80 and 443 through Proxmox, the VM firewall, and any provider firewall. UDP 443 is optional for HTTP/3.
-- Ensure the VM has persistent disk space for MongoDB data and Caddy certificates.
+- Ensure the VM has persistent disk space for the container images and Caddy certificates.
+- Create a MongoDB Atlas database user and allow the VM's public egress IP in Atlas Network Access.
 
 ## Configure and start
 
@@ -19,7 +20,7 @@ chmod 600 .env
 openssl rand -hex 32
 ```
 
-Edit `.env`. Set `SITE_DOMAIN`, `ACME_EMAIL`, and `FRONTEND_URL` to your real domain. Generate two different values for `JWT_SECRET` and `JWT_REFRESH_SECRET`. Set an alphanumeric `MONGO_ROOT_PASSWORD`; the Compose file uses it inside `MONGO_URI`. Fill all four Google OAuth/Gmail values because the backend requires them at startup. Payment and admin values are optional until those features are needed.
+Edit `.env`. Set `SITE_DOMAIN`, `ACME_EMAIL`, and `FRONTEND_URL` to your real domain. Generate two different values for `JWT_SECRET` and `JWT_REFRESH_SECRET`. Set `MONGO_URI` to the Atlas connection URI and URL-encode any special characters in the database user's password. Fill all four Google OAuth/Gmail values because the backend requires them at startup. Payment and admin values are optional until those features are needed.
 
 Start the services:
 
@@ -35,7 +36,7 @@ Open `https://<SITE_DOMAIN>` after DNS has propagated. Caddy will request a cert
 
 Update from the project root with `git pull` followed by `docker compose up -d --build`.
 
-MongoDB data is stored in the named `mongo_data` volume. Back it up regularly and store backups off the VM. Keep `.env` out of source control and backups that are shared without encryption. To stop the stack, run `docker compose down`; do not add `-v` unless you intend to delete the database and certificate volumes.
+Back up the Atlas database regularly using Atlas backups or `mongodump`. Keep `.env` out of source control and backups that are shared without encryption. To stop the stack, run `docker compose down`; do not add `-v` unless you intend to delete the Caddy certificate volumes.
 
 The legacy `/uploads/vendor-products` directory is not copied into the backend image. New product media uses MongoDB GridFS. If you need old disk-based uploads, copy them to persistent storage and mount that directory into the backend before deployment.
 
