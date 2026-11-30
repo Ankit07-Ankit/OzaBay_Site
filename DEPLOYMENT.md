@@ -20,7 +20,7 @@ chmod 600 .env
 openssl rand -hex 32
 ```
 
-Edit `.env`. Set `SITE_DOMAIN`, `ACME_EMAIL`, and `FRONTEND_URL` to your real domain. Generate two different values for `JWT_SECRET` and `JWT_REFRESH_SECRET`. Set `MONGO_URI` to the Atlas connection URI and URL-encode any special characters in the database user's password. Fill all four Google OAuth/Gmail values because the backend requires them at startup. Payment and admin values are optional until those features are needed.
+Edit `.env`. Set `SITE_DOMAIN`, `ACME_EMAIL`, and `FRONTEND_URL` to your real domain. Generate a random value for `JWT_SECRET`. `JWT_REFRESH_SECRET` is optional; if omitted, the backend uses `JWT_SECRET` for refresh tokens. Set `MONGO_URI` to the Atlas connection URI and URL-encode any special characters in the database user's password. Fill all four Google OAuth/Gmail values because the backend requires them at startup. Payment and admin values are optional until those features are needed.
 
 Start the services:
 

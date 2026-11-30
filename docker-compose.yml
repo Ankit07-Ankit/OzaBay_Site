@@ -8,7 +8,7 @@ services:
       PORT: 3000
       MONGO_URI: ${MONGO_URI:?Set MONGO_URI in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}
       FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL in .env}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set Google OAuth credentials in .env}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set Google OAuth credentials in .env}
