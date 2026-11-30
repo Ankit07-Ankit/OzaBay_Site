@@ -12,7 +12,7 @@ import MakerStories from "./components/marketing/MakerStories.jsx";
 import { IMG } from "./data/assets.js";
 import { INDIA_CRAFTS } from "./data/regionalCrafts.js";
 import { REGIONAL_CRAFT_PRODUCTS } from "./data/regionalCraftProducts.js";
-import { ARTISANS, CUSTOM_PRICES } from "./data/siteContent.js";
+import { ARTISANS, CUSTOM_PRICES, MAKER_STORIES } from "./data/siteContent.js";
 import { money } from "./utils/formatCurrency.js";
 import useCheckout from "./hooks/useCheckout.js";
 import { checkoutFor, normalizeAccount, readAccount } from "./utils/customerSession.js";
@@ -48,8 +48,10 @@ const emptyBriefCustomer = {
   approval: "Yes",
 };
 
-const regionalIds = new Set(REGIONAL_CRAFT_PRODUCTS.map((product) => String(product.id)));
-const isRegional = (product) => product.regional || regionalIds.has(String(product.id));
+const regionalProductsById = new Map(
+  REGIONAL_CRAFT_PRODUCTS.map((product) => [String(product.id), product]),
+);
+const isRegional = (product) => product.regional || regionalProductsById.has(String(product.id));
 
 const tokenRefreshes = new Map();
 
@@ -323,7 +325,8 @@ export default function App() {
   });
   const [recentlyViewed, setRecentlyViewed] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("ozabay-recently-viewed") || "[]");
+      const ids = JSON.parse(localStorage.getItem("ozabay-recently-viewed") || "[]");
+      return Array.isArray(ids) ? [...new Set(ids.map(String))].slice(0, 6) : [];
     } catch {
       return [];
     }
@@ -452,6 +455,12 @@ export default function App() {
     () => registeredProducts,
     [registeredProducts],
   );
+  const recentProducts = recentlyViewed.map((id) =>
+    regionalProductsById.get(id) || catalogProducts.find((product) => product.id === id),
+  ).filter(Boolean);
+  const artisanFilm = modal?.type === "artisan"
+    ? MAKER_STORIES.find((story) => story.maker === modal.artisan.name)
+    : null;
   const normalizedQuery = useMemo(() => normalizeSearchText(query), [query]);
   const scoredProducts = useMemo(
     () =>
@@ -824,8 +833,8 @@ export default function App() {
   }, [recentlyViewed]);
   useEffect(() => {
     if (modal?.type !== "product") return;
-    const id = modal.product?.id;
-    if (!id) return;
+    if (modal.product?.id == null) return;
+    const id = String(modal.product.id);
     setRecentlyViewed((prev) =>
       [id, ...prev.filter((x) => x !== id)].slice(0, 6),
     );
@@ -1539,7 +1548,7 @@ export default function App() {
       collections: "collections",
       artisans: "artisans",
       "create-your-own": "create",
-      journal: "journal",
+      journal: "reviews",
       about: "story",
     };
     if (id === "collections" && extra) {
@@ -1738,7 +1747,7 @@ export default function App() {
               </div>
             </Reveal>
 
-            {recentlyViewed.length > 0 && (
+            {recentProducts.length > 0 && (
               <section className="oz-section recently-viewed">
                 <div className="oz-container">
                   <Reveal>
@@ -1753,21 +1762,17 @@ export default function App() {
                     </div>
                   </Reveal>
                   <div className="recent-rail">
-                    {catalogProducts
-                      .filter((p) => recentlyViewed.includes(p.id))
-                      .map((p) => (
-                        <button
-                          key={p.id}
-                          onClick={() =>
-                            setModal({ type: "product", product: p })
-                          }
-                        >
-                          <img loading="lazy" decoding="async" src={p.image} alt={p.name} />
-                          <span>{p.category}</span>
-                          <strong>{p.name}</strong>
-                          <small>{p.price}</small>
-                        </button>
-                      ))}
+                    {recentProducts.map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => setModal({ type: "product", product: p })}
+                      >
+                        <img loading="lazy" decoding="async" src={p.image} alt={p.name} />
+                        <span>{p.category}</span>
+                        <strong>{p.name}</strong>
+                        {!isRegional(p) && <small>{p.price}</small>}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </section>
@@ -2805,27 +2810,23 @@ export default function App() {
                         Marketplace status <b>Maker profile UI</b>
                       </span>
                     </div>
-                    <div className="artisan-modal__film">
-                      <div>
-                        <span>WATCH THE MAKING</span>
-                        <strong>Representative workshop film</strong>
-                        <small>
-                          Commissioned OzaBay maker footage can replace this
-                          later.
-                        </small>
+                    {artisanFilm && (
+                      <div className="artisan-modal__film">
+                        <div>
+                          <span>WATCH THE MAKING</span>
+                          <strong>Representative workshop film</strong>
+                          <small>
+                            Commissioned OzaBay maker footage can replace this
+                            later.
+                          </small>
+                        </div>
+                        <button
+                          onClick={() => setModal({ type: "maker-video", story: artisanFilm })}
+                        >
+                          Play film ↗
+                        </button>
                       </div>
-                      <button
-                        onClick={() => {
-                          const story =
-                            MAKER_STORIES.find(
-                              (s) => s.maker === modal.artisan.name,
-                            ) || MAKER_STORIES[0];
-                          setModal({ type: "maker-video", story });
-                        }}
-                      >
-                        Play film ↗
-                      </button>
-                    </div>
+                    )}
                     <button
                       className="hero-action"
                       onClick={() => {
@@ -2865,7 +2866,7 @@ export default function App() {
                               : IMG.sculptural
                       }
                       onError={(e) => {
-                        if (e.currentTarget.src !== modal.story.fallback)
+                        if (e.currentTarget.getAttribute("src") !== modal.story.fallback)
                           e.currentTarget.src = modal.story.fallback;
                       }}
                     />
