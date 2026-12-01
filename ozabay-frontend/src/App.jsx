@@ -7,6 +7,7 @@ import TiltCard from "./components/shared/TiltCard.jsx";
 import CustomDesignUpload, { referenceAccept, referenceError, useReferencePreview } from "./components/custom/CustomDesignUpload.jsx";
 import RegionalCrafts from "./components/regional/RegionalCrafts.jsx";
 import TrustStrip from "./components/marketing/TrustStrip.jsx";
+import ProductShowcase from "./components/marketing/ProductShowcase.jsx";
 import CraftFilm from "./components/marketing/CraftFilm.jsx";
 import MakerStories from "./components/marketing/MakerStories.jsx";
 import { IMG } from "./data/assets.js";
@@ -1819,6 +1820,12 @@ export default function App() {
                 </div>
               </div>
             </Reveal>
+
+            <ProductShowcase
+              products={catalogProducts}
+              onOpenProduct={(p) => setModal({ type: "product", product: p })}
+              onOpenCollection={openCollection}
+            />
 
             {recentlyViewed.length > 0 && (
               <section className="oz-section recently-viewed">
