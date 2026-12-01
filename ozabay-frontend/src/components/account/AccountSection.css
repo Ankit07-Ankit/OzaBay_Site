@@ -246,7 +246,7 @@
 .account-section__support-unread::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#b93838}
 .account-section__support-card-indicators{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
 .account-section__support-new{padding:5px 8px;border-radius:20px;background:#b93838;color:#fff;font-size:9px;font-weight:700;text-transform:uppercase}
-.account-section__track-order,.account-section__cancel-order{min-height:36px;padding:0 14px;border:1px solid #dfe4eb;border-radius:8px;background:#fff;color:var(--deep);font:600 11px var(--sans);cursor:pointer}
+.account-section__track-order,.account-section__cancel-order,.account-section__reorder{min-height:36px;padding:0 14px;border:1px solid #dfe4eb;border-radius:8px;background:#fff;color:var(--deep);font:600 11px var(--sans);cursor:pointer}
 .account-section__track-order:hover{background:#f4f7fb;border-color:#aab8ca}
 .account-section__cancel-order{min-height:36px;padding:0 14px;border:1px solid #e6c6c2;border-radius:8px;background:#fff;color:#a3443c;font:600 11px var(--sans);cursor:pointer}
 .account-section__cancel-order:hover:not(:disabled){background:#fff3f1;border-color:#c77a71}
@@ -671,3 +671,4 @@
 
 .account-section__tracking a{color:#9a5b2e;font-weight:700;text-decoration:underline}
 .account-section__status-history{color:#6b7684}
+.account-section__reorder-notice{display:block;margin-top:6px;color:#6b7684;font-size:11px}

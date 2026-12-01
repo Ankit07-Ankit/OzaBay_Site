@@ -191,7 +191,7 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
     const item = mine.orders.find((order) => order._id === placed.order._id).items[0];
     assert.equal(item.tracking.carrier, "India Post");
     assert.equal(item.tracking.trackingNumber, "EE123");
-    assert.deepEqual(item.statusHistory.map((entry) => entry.status), ["Shipped"]);
+    assert.deepEqual(item.statusHistory.map((entry) => entry.status), ["Received", "Shipped"], "customer trail starts at Received");
     const later = await patch({ status: "Delivered" });
     assert.equal(later.status, 200);
     const after = await Order.findById(placed.order._id).lean();

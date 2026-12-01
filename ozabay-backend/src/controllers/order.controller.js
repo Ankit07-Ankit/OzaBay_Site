@@ -1067,6 +1067,12 @@ const formatCustomerOrder = (order) => {
     items: (order.items || []).map((item) => ({
       ...item,
       fulfillmentStatus: item.fulfillmentStatus || order.orderStatus || "Received",
+      // History is only written on vendor updates, so show the order date as
+      // the starting "Received" step once an item has moved on.
+      statusHistory:
+        item.statusHistory?.length && item.statusHistory[0].status !== "Received"
+          ? [{ status: "Received", at: order.createdAt }, ...item.statusHistory]
+          : item.statusHistory || [],
     })),
   };
 };

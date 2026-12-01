@@ -880,6 +880,32 @@ export default function App() {
         ? c.map((x) => (x.id === p.id ? { ...x, qty: x.qty + 1 } : x))
         : [...c, { ...p, qty: 1 }],
     );
+  // "Buy again": re-add past order items using the current catalogue entry
+  // (live price), skipping products the maker has since removed.
+  const reorderItems = (items = []) => {
+    const lines = [];
+    let missing = 0;
+    for (const item of items) {
+      if (item.fulfillmentStatus === "Cancelled") continue;
+      const product = registeredProducts.find(
+        (candidate) => candidate.id === `vendor-${item.productId}`,
+      );
+      if (product) lines.push({ product, qty: Math.max(1, item.qty || 1) });
+      else missing += 1;
+    }
+    if (lines.length) {
+      setCart((current) => {
+        let next = current;
+        for (const { product, qty } of lines) {
+          next = next.some((x) => x.id === product.id)
+            ? next.map((x) => (x.id === product.id ? { ...x, qty: x.qty + qty } : x))
+            : [...next, { ...product, qty }];
+        }
+        return next;
+      });
+    }
+    return { added: lines.length, missing };
+  };
   const add = (p) => {
     if (isRegional(p)) {
       browseRelatedListings(p);
@@ -3180,6 +3206,7 @@ export default function App() {
                       onRemoveBag={remove}
                       onUpdateQuantity={qty}
                       onAddToBag={add}
+                      onReorder={reorderItems}
                       onBuyNow={() => setModal("checkout")}
                       onOpenVendorPanel={() => {
                         setVendorRoute(true);

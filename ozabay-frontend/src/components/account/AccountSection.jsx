@@ -87,6 +87,7 @@ export default function AccountSection({
   onRemoveBag,
   onUpdateQuantity,
   onAddToBag,
+  onReorder,
   onBuyNow,
   onOpenVendorPanel,
   onLogout,
@@ -103,6 +104,7 @@ export default function AccountSection({
   // Vendors do not shop — favorites, bag and delivery are hidden from their panel.
   const tabs = isVendor ? vendorTabs : customerTabs;
   const [activeTab, setActiveTab] = useState("Profile");
+  const [reorderNotice, setReorderNotice] = useState(null);
   const [profile, setProfile] = useState({
     name: account.name || "",
     email: account.email || "",
@@ -2581,6 +2583,23 @@ export default function AccountSection({
                             ? "Hide tracking"
                             : "Track order"}
                         </button>
+                        {onReorder && ["Delivered", "Cancelled"].includes(order.status) && (
+                          <button
+                            type="button"
+                            className="account-section__reorder"
+                            onClick={() => {
+                              const { added, missing } = onReorder(order.items || []);
+                              setReorderNotice({
+                                orderId: order.id,
+                                text: added
+                                  ? `Added ${added} item${added === 1 ? "" : "s"} to your bag${missing ? `; ${missing} no longer available` : ""}.`
+                                  : "These pieces are no longer available.",
+                              });
+                            }}
+                          >
+                            Buy again
+                          </button>
+                        )}
                         {order.status !== "Delivered" &&
                           order.status !== "Cancelled" &&
                           !(order.items || []).some(
@@ -2602,6 +2621,11 @@ export default function AccountSection({
                             </button>
                           )}
                       </div>
+                      {reorderNotice?.orderId === order.id && (
+                        <small className="account-section__reorder-notice" role="status">
+                          {reorderNotice.text}
+                        </small>
+                      )}
                       {/* Inline cancel confirmation in UI (no window.confirm popup) */}
                       {confirmCancelOrderId === order.id && (
                         <div
