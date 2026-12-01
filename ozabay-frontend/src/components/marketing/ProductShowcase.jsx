@@ -14,6 +14,7 @@ export default function ProductShowcase({ products = [], onOpenProduct, onOpenCo
   const [selectedId, setSelectedId] = useState(null);
   const [paused, setPaused] = useState(false);
   const trackRef = useRef(null);
+  const touchTimer = useRef(null);
 
   const categories = useMemo(
     () => ["All", ...new Set(products.map((p) => p.category).filter(Boolean))],
@@ -60,6 +61,18 @@ export default function ProductShowcase({ products = [], onOpenProduct, onOpenCo
     }, SLIDE_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [paused, slides.length, category]);
+
+  // Touch has no hover: pause while a finger is down and for a few seconds
+  // after, so auto-slide never fights a swipe (or its momentum).
+  const touchPause = () => {
+    window.clearTimeout(touchTimer.current);
+    setPaused(true);
+  };
+  const touchResume = () => {
+    window.clearTimeout(touchTimer.current);
+    touchTimer.current = window.setTimeout(() => setPaused(false), 5000);
+  };
+  useEffect(() => () => window.clearTimeout(touchTimer.current), []);
 
   const nudge = (direction) => {
     const track = trackRef.current;
@@ -130,6 +143,9 @@ export default function ProductShowcase({ products = [], onOpenProduct, onOpenCo
           onMouseLeave={() => setPaused(false)}
           onFocus={() => setPaused(true)}
           onBlur={() => setPaused(false)}
+          onTouchStart={touchPause}
+          onTouchEnd={touchResume}
+          onTouchCancel={touchResume}
         >
           <button type="button" className="pshow__arrow pshow__arrow--prev" aria-label="Previous pieces" onClick={() => nudge(-1)}>‹</button>
           <div className="pshow__track" ref={trackRef}>
