@@ -2412,3 +2412,31 @@
     grid-template-columns: 1fr;
   }
 }
+
+.vendor-tracking-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.vendor-tracking-fields input {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid #d7dde6;
+  border-radius: 6px;
+  background: #fff;
+  color: #1f2937;
+  font-size: 11px;
+}
+
+.vendor-tracking-fields input:focus-visible {
+  outline: 2px solid #94a3b8;
+  outline-offset: 1px;
+}
+
+.vendor-tracking-fields > small {
+  grid-column: 1 / -1;
+  color: #64748b;
+  font-size: 10px;
+}

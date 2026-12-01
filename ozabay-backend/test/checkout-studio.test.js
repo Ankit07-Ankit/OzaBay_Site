@@ -173,4 +173,29 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
     assert.equal(stored.headers.get("content-type"), "image/png");
     assert.deepEqual(Buffer.from(await stored.arrayBuffer()), image);
   });
+
+  await t.test("vendor shipment tracking is stored, validated and visible to the customer", async () => {
+    await User.updateOne({ _id: vendor._id }, { $set: { verified: true, password: bcrypt.hashSync(password, 4) } });
+    const vendorToken = (await (await post("/api/auth/login", { email: "maker@example.com", password })).json()).accessToken;
+    assert.ok(vendorToken);
+    const placed = await (await submit(checkout("Cash on delivery"))).json();
+    const url = `/api/vendor/orders/${placed.order._id}/items/${product._id}/status`;
+    const patch = (body) => httpFetch(origin + url, {
+      method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${vendorToken}` },
+      body: JSON.stringify(body),
+    });
+    assert.equal((await patch({ status: "Shipped", trackingUrl: "javascript:alert(1)" })).status, 400);
+    const ok = await patch({ status: "Shipped", carrier: "India Post", trackingNumber: "EE123", trackingUrl: "https://track.example.com/EE123" });
+    assert.equal(ok.status, 200);
+    const mine = await (await httpFetch(origin + "/api/orders/mine", { headers: { Authorization: `Bearer ${accessToken}` } })).json();
+    const item = mine.orders.find((order) => order._id === placed.order._id).items[0];
+    assert.equal(item.tracking.carrier, "India Post");
+    assert.equal(item.tracking.trackingNumber, "EE123");
+    assert.deepEqual(item.statusHistory.map((entry) => entry.status), ["Shipped"]);
+    const later = await patch({ status: "Delivered" });
+    assert.equal(later.status, 200);
+    const after = await Order.findById(placed.order._id).lean();
+    assert.equal(after.items[0].tracking.trackingNumber, "EE123", "tracking kept when later updates omit it");
+    assert.deepEqual(after.items[0].statusHistory.map((entry) => entry.status), ["Shipped", "Delivered"]);
+  });
 });

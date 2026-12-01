@@ -668,3 +668,6 @@
     transition-duration:.01ms!important;
   }
 }
+
+.account-section__tracking a{color:#9a5b2e;font-weight:700;text-decoration:underline}
+.account-section__status-history{color:#6b7684}

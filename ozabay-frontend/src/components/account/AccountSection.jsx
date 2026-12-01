@@ -2085,6 +2085,28 @@ export default function AccountSection({
                                       )}
                                     </small>
                                   )}
+                                  {(item.tracking?.carrier || item.tracking?.trackingNumber) && (
+                                    <small className="account-section__order-item-status account-section__tracking">
+                                      {item.tracking.carrier}
+                                      {item.tracking.carrier && item.tracking.trackingNumber && " · "}
+                                      {item.tracking.trackingNumber && `#${item.tracking.trackingNumber}`}
+                                      {/^https?:\/\//i.test(item.tracking.trackingUrl || "") && (
+                                        <>
+                                          {" "}
+                                          <a href={item.tracking.trackingUrl} target="_blank" rel="noopener noreferrer">
+                                            Track shipment
+                                          </a>
+                                        </>
+                                      )}
+                                    </small>
+                                  )}
+                                  {item.statusHistory?.length > 1 && (
+                                    <small className="account-section__order-item-status account-section__status-history">
+                                      {item.statusHistory
+                                        .map((entry) => `${customerOrderStatus(entry.status)} ${new Date(entry.at).toLocaleDateString("en-IN")}`)
+                                        .join(" → ")}
+                                    </small>
+                                  )}
                                   {item.cancellationRequest?.status
                                     && item.cancellationRequest.status !== "none" && (
                                     <small className={`account-section__cancellation-status account-section__cancellation-status--${item.cancellationRequest.status}`}>

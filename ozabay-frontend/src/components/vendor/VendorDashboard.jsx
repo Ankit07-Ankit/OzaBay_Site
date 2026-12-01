@@ -341,7 +341,9 @@ export default function VendorDashboard({ account, request }) {
     }
   };
 
-  const updateOrderItemStatus = async (orderId, productId, status) => {
+  const [trackingDrafts, setTrackingDrafts] = useState({});
+
+  const updateOrderItemStatus = async (orderId, productId, status, tracking = {}) => {
     const actionId = `${orderId}:${productId}`;
     setOrderActionId(actionId);
     setOrdersError("");
@@ -352,7 +354,7 @@ export default function VendorDashboard({ account, request }) {
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({ status, ...tracking }),
         },
       );
       if (result?.order?._id) {
@@ -2285,9 +2287,21 @@ export default function VendorDashboard({ account, request }) {
                                     || statusIndex <= currentStatusIndex
                                     || item.cancellationRequest?.status === "requested"
                                   }
-                                  onClick={() =>
-                                    updateOrderItemStatus(order._id, item.productId, status)
-                                  }
+                                  onClick={() => {
+                                    const draft = trackingDrafts[`${order._id}:${item.productId}`] || {};
+                                    updateOrderItemStatus(
+                                      order._id,
+                                      item.productId,
+                                      status,
+                                      status === "Shipped" || status === "Out for delivery"
+                                        ? {
+                                            carrier: draft.carrier ?? item.tracking?.carrier ?? "",
+                                            trackingNumber: draft.trackingNumber ?? item.tracking?.trackingNumber ?? "",
+                                            trackingUrl: draft.trackingUrl ?? item.tracking?.trackingUrl ?? "",
+                                          }
+                                        : {},
+                                    );
+                                  }}
                                 >
                                   {isUpdating && item.fulfillmentStatus !== status
                                     ? "Updating…"
@@ -2295,6 +2309,35 @@ export default function VendorDashboard({ account, request }) {
                                 </button>
                               );
                             })}
+                          </div>
+                          <div className="vendor-tracking-fields">
+                            {[
+                              ["carrier", "Carrier (e.g. India Post)"],
+                              ["trackingNumber", "Tracking number"],
+                              ["trackingUrl", "Tracking link (https://…)"],
+                            ].map(([field, label]) => (
+                              <input
+                                key={field}
+                                type={field === "trackingUrl" ? "url" : "text"}
+                                maxLength={field === "trackingUrl" ? 500 : 80}
+                                placeholder={label}
+                                aria-label={`${label} for ${item.name}`}
+                                value={
+                                  trackingDrafts[`${order._id}:${item.productId}`]?.[field]
+                                  ?? item.tracking?.[field]
+                                  ?? ""
+                                }
+                                onChange={(event) => {
+                                  const key = `${order._id}:${item.productId}`;
+                                  const value = event.target.value;
+                                  setTrackingDrafts((current) => ({
+                                    ...current,
+                                    [key]: { ...current[key], [field]: value },
+                                  }));
+                                }}
+                              />
+                            ))}
+                            <small>Saved when you mark the product Shipped or Out for delivery.</small>
                           </div>
                           {item.cancellationRequest?.status === "requested" && (
                             <small className="vendor-cancellation-status">

@@ -60,6 +60,10 @@ const FULFILLMENT_STATUSES = [
 
 const vendorFulfillmentSchema = Joi.object({
   status: Joi.string().valid(...FULFILLMENT_STATUSES).required(),
+  carrier: Joi.string().trim().max(80).allow(""),
+  trackingNumber: Joi.string().trim().max(80).allow(""),
+  // Only http(s) links are accepted: customers click this URL.
+  trackingUrl: Joi.string().trim().max(500).uri({ scheme: ["http", "https"] }).allow(""),
 });
 
 const returnRequestSchema = Joi.object({
@@ -1251,13 +1255,23 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid order or product identifier." });
     }
 
-    const { status } = await vendorFulfillmentSchema.validateAsync(req.body, {
-      abortEarly: true,
-    });
+    const { status, carrier, trackingNumber, trackingUrl } =
+      await vendorFulfillmentSchema.validateAsync(req.body, {
+        abortEarly: true,
+      });
     const earlierStatuses = getEarlierFulfillmentStatuses(status);
     if (!earlierStatuses.length) {
       return res.status(409).json({
         message: "Products cannot move back to or repeat their current fulfillment status.",
+      });
+    }
+    const trackingSet = {};
+    if (carrier !== undefined || trackingNumber !== undefined || trackingUrl !== undefined) {
+      Object.assign(trackingSet, {
+        "items.$[item].tracking.carrier": carrier || "",
+        "items.$[item].tracking.trackingNumber": trackingNumber || "",
+        "items.$[item].tracking.trackingUrl": trackingUrl || "",
+        "items.$[item].tracking.updatedAt": new Date(),
       });
     }
     const productId = new mongoose.Types.ObjectId(req.params.productId);
@@ -1275,7 +1289,8 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
         },
       },
       {
-        $set: { "items.$[item].fulfillmentStatus": status },
+        $set: { "items.$[item].fulfillmentStatus": status, ...trackingSet },
+        $push: { "items.$[item].statusHistory": { status, at: new Date() } },
       },
       {
         arrayFilters: [

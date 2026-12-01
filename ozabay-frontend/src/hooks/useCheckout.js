@@ -68,6 +68,8 @@ export default function useCheckout({ account, cart, couponCode = "", requestAut
         fulfillmentStatus: item.fulfillmentStatus,
         deliveredAt: item.deliveredAt,
         cashOnDelivery: item.cashOnDelivery,
+        tracking: item.tracking,
+        statusHistory: item.statusHistory,
         cancellationRequest: item.cancellationRequest,
         returnRequest: item.returnRequest,
       })),
