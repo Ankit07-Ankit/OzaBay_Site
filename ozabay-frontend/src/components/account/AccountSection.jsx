@@ -85,6 +85,8 @@ export default function AccountSection({
   onSaveLocation,
   onRemoveFavorite,
   onRemoveBag,
+  canSaveForLater,
+  onSaveForLater,
   onUpdateQuantity,
   onAddToBag,
   onReorder,
@@ -1312,6 +1314,11 @@ export default function AccountSection({
                             +
                           </button>
                         </div>
+                        {canSaveForLater(product) && (
+                          <button type="button" onClick={() => onSaveForLater(product)}>
+                            Save for later
+                          </button>
+                        )}
                         <button
                           type="button"
                           aria-label={`Remove ${product.name} from bag`}

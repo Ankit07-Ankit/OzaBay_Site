@@ -896,6 +896,20 @@
   border: 1px solid rgba(7, 26, 54, 0.08);
 }
 
+.vendor-order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 20px 0;
+}
+.vendor-order-filters .v-search-box { flex: 1 1 19rem; }
+.vendor-order-filters input { width: 100%; min-width: 0; font-size: 1rem; }
+.vendor-order-filters .v-select { width: auto; max-width: 100%; font-size: .875rem; }
+.vendor-order-filters [role="status"] { font-size: .875rem; }
+.vendor-order-filters .v-search-box:focus-within,
+.vendor-order-filters select:focus-visible { outline: 2px solid var(--navy); }
+
 .vendor-orders-header {
   display: flex;
   align-items: flex-end;

@@ -1,5 +1,12 @@
 import { VIDEOS } from "./assets.js";
 
+export const PRICE_BANDS = [
+  { label: "Under ₹2,000", max: 2000 },
+  { label: "₹2,000 to under ₹3,500", min: 2000, max: 3500 },
+  { label: "₹3,500 to under ₹5,000", min: 3500, max: 5000 },
+  { label: "₹5,000 and above", min: 5000 },
+];
+
 export const ARTISANS = [
   {id:"meera",name:"Meera Kumari",craft:"Blue Pottery · Jaipur",city:"Jaipur, Rajasthan",story:"A contemporary blue-pottery maker building on a family studio practice, with each motif painted by hand.",image:"https://images.pexels.com/photos/19179113/pexels-photo-19179113.jpeg?auto=compress&cs=tinysrgb&w=1200",products:"Blue Pottery",portraitNote:"Representative artisan workshop portrait"},
   {id:"raghav",name:"Raghav Sharma",craft:"Brass & Kansa · Moradabad",city:"Moradabad, Uttar Pradesh",story:"A metalworker who keeps the rhythm of hand-hammering visible in every small-batch vessel.",image:"https://images.pexels.com/photos/25945094/pexels-photo-25945094.jpeg?auto=compress&cs=tinysrgb&w=1200",products:"Metalcraft",portraitNote:"Representative artisan workshop portrait"},
@@ -10,7 +17,7 @@ export const ARTISANS = [
 ];
 
 export const MAKER_STORIES = [
-  {id:"meera-film",maker:"Meera Kumari",craft:"Pottery / Ceramics",place:"Jaipur · Rajasthan",chapter:"01 · EARTH → FORM",story:"A quiet study of clay becoming form — pressure, water, wheel and the patience behind a finished vessel.",video:"https://videos.pexels.com/video-files/37185415/15752935_1920_1080_60fps.mp4",fallback:VIDEOS.artisanA,source:"Representative pottery workshop footage"},
+  {id:"meera-film",maker:"Meera Kumari",craft:"Pottery / Ceramics",place:"Jaipur · Rajasthan",chapter:"01 · EARTH → FORM",story:"A quiet study of clay becoming form — pressure, water, wheel and the patience behind a finished vessel.",video:"https://videos.pexels.com/video-files/37185415/15752935_1920_1080_60fps.mp4",fallback:VIDEOS.craft,source:"Representative pottery workshop footage"},
   {id:"raghav-film",maker:"Raghav Sharma",craft:"Metalcraft",place:"Moradabad · Uttar Pradesh",chapter:"02 · HEAT → HAMMER",story:"Metal changes character through rhythm: heat, hand tools and hundreds of small decisions shape the final surface.",video:"https://videos.pexels.com/video-files/35755402/15157536_1440_3364_24fps.mp4",fallback:VIDEOS.detail,source:"Representative Indian jewelry / metalcraft footage"},
   {id:"sana-film",maker:"Sana Sheikh",craft:"Textiles",place:"Jaipur · Rajasthan",chapter:"03 · PATTERN → CLOTH",story:"From workshop table to finished textile, the craft is built from repetition, touch and carefully placed pattern.",video:"https://videos.pexels.com/video-files/18883016/18883016-uhd_3840_2160_30fps.mp4",fallback:VIDEOS.detail,source:"Representative Indian tailoring workshop footage"},
   {id:"imran-film",maker:"Imran Qureshi",craft:"Woodcraft",place:"Saharanpur · Uttar Pradesh",chapter:"04 · GRAIN → OBJECT",story:"The grain decides the first move. The maker follows it, cuts slowly and lets the surface keep evidence of the hand.",video:"https://videos.pexels.com/video-files/35323776/14966671_1920_1080_50fps.mp4",fallback:VIDEOS.detail,source:"Representative woodcraft workshop footage"},

@@ -86,6 +86,8 @@ export default function VendorDashboard({ account, request }) {
   const [productsError, setProductsError] = useState("");
   const [saving, setSaving] = useState(false);
   const [orders, setOrders] = useState([]);
+  const [orderQuery, setOrderQuery] = useState("");
+  const [orderFilter, setOrderFilter] = useState("all");
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
   const [ordersNotice, setOrdersNotice] = useState("");
@@ -936,6 +938,20 @@ export default function VendorDashboard({ account, request }) {
     const set = new Set(products.map((p) => p.category).filter(Boolean));
     return ["All", ...Array.from(set)];
   }, [products]);
+
+  const filteredOrders = useMemo(() => {
+    const query = orderQuery.trim().toLowerCase();
+    return orders.filter((order) => {
+      const matchesFilter = orderFilter === "all" || order.items.some((item) => {
+        if (orderFilter === "pending-return") return item.returnRequest?.status === "requested";
+        if (orderFilter === "pending-cancellation") return item.cancellationRequest?.status === "requested";
+        return (item.fulfillmentStatus || "Received") === orderFilter;
+      });
+      if (!matchesFilter || !query) return matchesFilter;
+      const fields = [order._id, `#${order._id.slice(-8)}`, order.customer?.name, ...order.items.map((item) => item.name)];
+      return fields.some((field) => field?.toLowerCase().includes(query));
+    });
+  }, [orders, orderQuery, orderFilter]);
 
   /* Live Pricing calculation for the form */
   const calculatedFormPrice = useMemo(() => {
@@ -2241,8 +2257,50 @@ export default function VendorDashboard({ account, request }) {
           </div>
         )}
 
+        {orders.length > 0 && (
+          <div className="vendor-order-filters">
+            <div className="v-search-box">
+              <input
+                type="search"
+                aria-label="Search orders"
+                placeholder="Search by order ID, customer or piece"
+                value={orderQuery}
+                onChange={(event) => setOrderQuery(event.target.value)}
+              />
+            </div>
+            <select
+              className="v-select"
+              aria-label="Filter orders"
+              value={orderFilter}
+              onChange={(event) => setOrderFilter(event.target.value)}
+            >
+              <option value="all">All orders</option>
+              <optgroup label="Requests to review">
+                <option value="pending-return">Pending returns</option>
+                <option value="pending-cancellation">Pending cancellations</option>
+              </optgroup>
+              <optgroup label="Item status">
+                {[...VENDOR_FULFILLMENT_STATUSES, "Cancelled"].map((status) => (
+                  <option key={status}>{status}</option>
+                ))}
+              </optgroup>
+            </select>
+            <span role="status">{filteredOrders.length} of {orders.length} orders</span>
+            {(orderQuery || orderFilter !== "all") && (
+              <button type="button" className="text-link" onClick={() => {
+                setOrderQuery("");
+                setOrderFilter("all");
+              }}>
+                Clear order filters
+              </button>
+            )}
+          </div>
+        )}
+        {orders.length > 0 && !filteredOrders.length && (
+          <p className="vendor-orders-message">No orders match your search and filters.</p>
+        )}
         <div className="vendor-sales-list">
-          {orders.map((order) => (
+          {filteredOrders.map((order) => (
             <article className="vendor-sale-card" key={order._id}>
               <header className="vendor-sale-card__header">
                 <div>

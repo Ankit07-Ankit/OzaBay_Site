@@ -1210,6 +1210,8 @@ body{overflow-x:hidden}
   text-transform:uppercase;
   transition:all .3s var(--ease-premium);
 }
+.bag-item__save { justify-self: start; font-size: .875rem; }
+.bag-wishlist-link { display: block; margin-top: 1rem; }
 .bag-item__remove span{font-size:10px;line-height:1}
 .bag-item__remove:hover{
   background:#963e35;
@@ -2051,6 +2053,21 @@ body{overflow-x:hidden}
 }
 
 /* Rating filter, coupon, product Q&A */
+.catalog-toolbar { flex-wrap: wrap; }
+.catalog-query { flex-basis: 100%; width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.catalog-query input {
+  width: min(100%, 24rem);
+  min-width: 0;
+  padding: .65rem .85rem;
+  border: 1px solid var(--line);
+  color: var(--navy);
+  background: white;
+  font: inherit;
+  font-size: 1rem;
+}
+.catalog-tools { flex-wrap: wrap; }
+.catalog-tools select { max-width: 100%; font-size: .875rem; }
+.catalog-tools select:focus-visible { outline: 2px solid var(--navy); }
 .star-filter-row{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
 .star-filter-row__label{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8a919c}
 .star-chip{border:1px solid var(--line);background:#fff;color:var(--navy);padding:6px 12px;font-size:11px;cursor:pointer;transition:background .2s,color .2s}

@@ -13,7 +13,7 @@ import MakerStories from "./components/marketing/MakerStories.jsx";
 import { IMG } from "./data/assets.js";
 import { INDIA_CRAFTS } from "./data/regionalCrafts.js";
 import { REGIONAL_CRAFT_PRODUCTS } from "./data/regionalCraftProducts.js";
-import { ARTISANS, CUSTOM_PRICES } from "./data/siteContent.js";
+import { ARTISANS, CUSTOM_PRICES, MAKER_STORIES, PRICE_BANDS } from "./data/siteContent.js";
 import { money } from "./utils/formatCurrency.js";
 import useCheckout from "./hooks/useCheckout.js";
 import { checkoutFor, normalizeAccount, readAccount } from "./utils/customerSession.js";
@@ -49,8 +49,10 @@ const emptyBriefCustomer = {
   approval: "Yes",
 };
 
-const regionalIds = new Set(REGIONAL_CRAFT_PRODUCTS.map((product) => String(product.id)));
-const isRegional = (product) => product.regional || regionalIds.has(String(product.id));
+const regionalProductsById = new Map(
+  REGIONAL_CRAFT_PRODUCTS.map((product) => [String(product.id), product]),
+);
+const isRegional = (product) => product.regional || regionalProductsById.has(String(product.id));
 
 const tokenRefreshes = new Map();
 
@@ -324,7 +326,8 @@ export default function App() {
   });
   const [recentlyViewed, setRecentlyViewed] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("ozabay-recently-viewed") || "[]");
+      const ids = JSON.parse(localStorage.getItem("ozabay-recently-viewed") || "[]");
+      return Array.isArray(ids) ? [...new Set(ids.map(String))].slice(0, 6) : [];
     } catch {
       return [];
     }
@@ -454,6 +457,16 @@ export default function App() {
     () => registeredProducts,
     [registeredProducts],
   );
+  const listingsById = useMemo(
+    () => new Map(catalogProducts.map((product) => [product.id, product])),
+    [catalogProducts],
+  );
+  const recentProducts = recentlyViewed.map((id) =>
+    regionalProductsById.get(id) || listingsById.get(id),
+  ).filter(Boolean);
+  const artisanFilm = modal?.type === "artisan"
+    ? MAKER_STORIES.find((story) => story.maker === modal.artisan.name)
+    : null;
   const normalizedQuery = useMemo(() => normalizeSearchText(query), [query]);
   const scoredProducts = useMemo(
     () =>
@@ -477,17 +490,14 @@ export default function App() {
   );
   const searchResults = searchMatches.slice(0, 12);
   const shown = useMemo(() => {
-    let list = scoredProducts
-      .filter(
-        ({ product: p, score }) =>
-          (filter === "All" || p.category === filter) &&
-          (!priceBand ||
-            ((priceBand.min == null || p.priceValue >= priceBand.min) &&
-              (priceBand.max == null || p.priceValue < priceBand.max))) &&
-          (!minStars || (reviewSummaries[p.id]?.averageRating || 0) >= minStars) &&
-          score !== null,
-      )
-      .map(({ product }) => product);
+    const list = searchMatches.filter(
+      (p) =>
+        (filter === "All" || p.category === filter) &&
+        (!priceBand ||
+          ((priceBand.min == null || p.priceValue >= priceBand.min) &&
+            (priceBand.max == null || p.priceValue < priceBand.max))) &&
+        (!minStars || (reviewSummaries[p.id]?.averageRating || 0) >= minStars),
+    );
     if (sort === "price-low") list.sort((a, b) => a.priceValue - b.priceValue);
     if (sort === "price-high") list.sort((a, b) => b.priceValue - a.priceValue);
     if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
@@ -498,7 +508,8 @@ export default function App() {
           (reviewSummaries[a.id]?.averageRating || 0),
       );
     return list;
-  }, [scoredProducts, filter, sort, priceBand, minStars, reviewSummaries]);
+  }, [searchMatches, filter, sort, priceBand, minStars, reviewSummaries]);
+  const hasCatalogFilters = Boolean(query || priceBand || minStars || filter !== "All");
   const visible = shown.slice(0, page * perPage);
   const totalPages = Math.max(1, Math.ceil(shown.length / perPage));
   const cartCount = cart.reduce((n, p) => n + p.qty, 0);
@@ -712,8 +723,8 @@ export default function App() {
       const serverFavorites = serverWish.ids.map(String);
       rememberServerList("cart", accountId, serverCart.products);
       rememberServerList("favorites", accountId, serverFavorites);
-      setCart((current) => reconcileSavedProducts(current, serverCart.products, cartBaseline));
-      setWish((current) => reconcileSavedProducts(current, serverFavorites, wishBaseline));
+      setCart((current) => reconcileSavedProducts(current, serverCart.products, cartBaseline, mergedCart));
+      setWish((current) => reconcileSavedProducts(current, serverFavorites, wishBaseline, mergedWish));
     });
     return () => {
       cancelled = true;
@@ -742,8 +753,9 @@ export default function App() {
         setRegisteredProductsLoaded(true);
         setRegisteredProducts(
           products.map((product) => {
-            const priceValue =
-              product.price * (1 - (product.discountPercent || 0) / 100);
+            const priceValue = Math.round(
+              product.price * (1 - (product.discountPercent || 0) / 100) * 100,
+            ) / 100;
             return {
               id: `vendor-${product._id}`,
               name: product.name,
@@ -833,8 +845,8 @@ export default function App() {
   }, [recentlyViewed]);
   useEffect(() => {
     if (modal?.type !== "product") return;
-    const id = modal.product?.id;
-    if (!id) return;
+    if (modal.product?.id == null) return;
+    const id = String(modal.product.id);
     setRecentlyViewed((prev) =>
       [id, ...prev.filter((x) => x !== id)].slice(0, 6),
     );
@@ -942,6 +954,13 @@ export default function App() {
     });
   const toggleWish = (p) => {
     toggleWishDirect(p);
+  };
+  const canSaveForLater = (product) => listingsById.has(product.id);
+  const saveForLater = (product) => {
+    if (!canSaveForLater(product)) return;
+    const id = String(product.id);
+    setWish((current) => current.includes(id) ? current : [...current, id]);
+    setCart((current) => current.filter((item) => item.id !== product.id));
   };
   const submitCustom = async (event) => {
     event.preventDefault();
@@ -1622,7 +1641,7 @@ export default function App() {
       collections: "collections",
       artisans: "artisans",
       "create-your-own": "create",
-      journal: "journal",
+      journal: "reviews",
       about: "story",
     };
     if (id === "collections" && extra) {
@@ -1656,22 +1675,15 @@ export default function App() {
       engraving: "",
       notes: "",
     });
-  const openCollection = (category) => {
+  const resetCatalogFilters = (category = "All") => {
     setFilter(category);
     setPriceBand(null);
+    setMinStars(0);
     setQuery("");
-    go("products");
   };
-  const openTheme = (theme) => {
-    setFilter("All");
-    setQuery(theme.query || "");
+  const openCollection = (category) => {
+    resetCatalogFilters(category);
     go("products");
-  };
-  const openPrice = (band) => {
-    setFilter("All");
-    setQuery("");
-    go("products");
-    setTimeout(() => setSort(band.min ? "price-low" : "price-low"), 0);
   };
   const openRegion = (region) => {
     const state = INDIA_CRAFTS.find((s) => s.name === region.name);
@@ -1827,7 +1839,7 @@ export default function App() {
               onOpenCollection={openCollection}
             />
 
-            {recentlyViewed.length > 0 && (
+            {recentProducts.length > 0 && (
               <section className="oz-section recently-viewed">
                 <div className="oz-container">
                   <Reveal>
@@ -1842,21 +1854,17 @@ export default function App() {
                     </div>
                   </Reveal>
                   <div className="recent-rail">
-                    {catalogProducts
-                      .filter((p) => recentlyViewed.includes(p.id))
-                      .map((p) => (
-                        <button
-                          key={p.id}
-                          onClick={() =>
-                            setModal({ type: "product", product: p })
-                          }
-                        >
-                          <img loading="lazy" decoding="async" src={p.image} alt={p.name} />
-                          <span>{p.category}</span>
-                          <strong>{p.name}</strong>
-                          <small>{p.price}</small>
-                        </button>
-                      ))}
+                    {recentProducts.map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => setModal({ type: "product", product: p })}
+                      >
+                        <img loading="lazy" decoding="async" src={p.image} alt={p.name} />
+                        <span>{p.category}</span>
+                        <strong>{p.name}</strong>
+                        {!isRegional(p) && <small>{p.price}</small>}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </section>
@@ -1971,35 +1979,46 @@ export default function App() {
                   </div>
                 </Reveal>
                 <div className="catalog-toolbar">
+                  <div className="catalog-query">
+                    <input
+                      type="search"
+                      aria-label="Search marketplace listings"
+                      placeholder="Search pieces, crafts or makers"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                    />
+                    {hasCatalogFilters && (
+                      <button className="text-link" onClick={() => resetCatalogFilters()}>
+                        Clear filters
+                      </button>
+                    )}
+                  </div>
                   <div className="filter-row">
                     {categories.map((category) => (
                       <button
                         key={category}
-                        className={
-                          filter === category && priceBand === null
-                            ? "is-active"
-                            : ""
-                        }
-                        onClick={() => {
-                          setFilter(category);
-                          setPriceBand(null);
-                        }}
+                        className={filter === category ? "is-active" : ""}
+                        aria-pressed={filter === category}
+                        onClick={() => setFilter(category)}
                       >
                         {category}
                       </button>
                     ))}
-                    {priceBand && (
-                      <button
-                        className="is-active"
-                        onClick={() => setPriceBand(null)}
-                      >
-                        {priceBand.label} ×
-                      </button>
-                    )}
                   </div>
                   <div className="catalog-tools">
-                    <span>{shown.length} pieces</span>
+                    <span role="status">{shown.length} {shown.length === 1 ? "piece" : "pieces"}</span>
                     <select
+                      aria-label="Filter by price"
+                      value={priceBand?.label || ""}
+                      onChange={(event) => setPriceBand(
+                        PRICE_BANDS.find((band) => band.label === event.target.value) || null,
+                      )}
+                    >
+                      <option value="">Any price</option>
+                      {PRICE_BANDS.map((band) => <option key={band.label}>{band.label}</option>)}
+                    </select>
+                    <select
+                      aria-label="Sort marketplace listings"
                       value={sort}
                       onChange={(event) => setSort(event.target.value)}
                     >
@@ -2018,6 +2037,7 @@ export default function App() {
                         key={star}
                         className={"star-chip" + (minStars === star ? " is-active" : "")}
                         onClick={() => setMinStars(star)}
+                        aria-pressed={minStars === star}
                         aria-label={star === 0 ? "Any rating" : `${star} stars and above`}
                       >
                         {star === 0 ? "Any" : `${star}★+`}
@@ -2060,13 +2080,9 @@ export default function App() {
                       <p>Try another search or collection.</p>
                       <button
                         className="hero-action"
-                        onClick={() => {
-                          setFilter("All");
-                          setQuery("");
-                          setPriceBand(null);
-                        }}
+                        onClick={() => resetCatalogFilters()}
                       >
-                        Reset edit ↗
+                        Show all pieces
                       </button>
                     </div>
                   )}
@@ -2915,34 +2931,28 @@ export default function App() {
                         Marketplace status <b>Maker profile UI</b>
                       </span>
                     </div>
-                    <div className="artisan-modal__film">
-                      <div>
-                        <span>WATCH THE MAKING</span>
-                        <strong>Representative workshop film</strong>
-                        <small>
-                          Commissioned OzaBay maker footage can replace this
-                          later.
-                        </small>
+                    {artisanFilm && (
+                      <div className="artisan-modal__film">
+                        <div>
+                          <span>WATCH THE MAKING</span>
+                          <strong>Representative workshop film</strong>
+                          <small>
+                            Commissioned OzaBay maker footage can replace this
+                            later.
+                          </small>
+                        </div>
+                        <button
+                          onClick={() => setModal({ type: "maker-video", story: artisanFilm })}
+                        >
+                          Play film ↗
+                        </button>
                       </div>
-                      <button
-                        onClick={() => {
-                          const story =
-                            MAKER_STORIES.find(
-                              (s) => s.maker === modal.artisan.name,
-                            ) || MAKER_STORIES[0];
-                          setModal({ type: "maker-video", story });
-                        }}
-                      >
-                        Play film ↗
-                      </button>
-                    </div>
+                    )}
                     <button
                       className="hero-action"
                       onClick={() => {
-                        setFilter(modal.artisan.products);
-                        setQuery("");
                         setModal(null);
-                        go("products");
+                        openCollection(modal.artisan.products);
                       }}
                     >
                       Shop this maker ↗
@@ -2975,7 +2985,7 @@ export default function App() {
                               : IMG.sculptural
                       }
                       onError={(e) => {
-                        if (e.currentTarget.src !== modal.story.fallback)
+                        if (e.currentTarget.getAttribute("src") !== modal.story.fallback)
                           e.currentTarget.src = modal.story.fallback;
                       }}
                     />
@@ -3211,6 +3221,8 @@ export default function App() {
                         )
                       }
                       onRemoveBag={remove}
+                      canSaveForLater={canSaveForLater}
+                      onSaveForLater={saveForLater}
                       onUpdateQuantity={qty}
                       onAddToBag={add}
                       onReorder={reorderItems}
@@ -3349,6 +3361,11 @@ export default function App() {
                               {p.custom ? "Custom · made to order" : "Handmade"}{" "}
                               · {money(p.priceValue)}
                             </span>
+                            {canSaveForLater(p) && (
+                              <button className="text-link bag-item__save" onClick={() => saveForLater(p)}>
+                                Save for later
+                              </button>
+                            )}
                             <button
                               className="bag-item__remove"
                               onClick={() => remove(p.id)}
@@ -3427,6 +3444,11 @@ export default function App() {
                     }}
                   >
                     Continue shopping ↗
+                  </button>
+                )}
+                {wish.length > 0 && (
+                  <button className="text-link bag-wishlist-link" onClick={() => setModal("wishlist")}>
+                    View wishlist ({wish.length})
                   </button>
                 )}
               </>
