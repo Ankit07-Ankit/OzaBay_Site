@@ -2674,50 +2674,49 @@ export default function AccountSection({
                       )}
                       {trackingOrderId === order.id && (
                         <div className="account-section__order-tracking">
-                          <button
-                            type="button"
-                            className="account-section__track-refresh"
-                            onClick={() => onRefreshOrders?.()}
-                          >
-                            Refresh tracking status
-                          </button>
-                          {/* Status banner */}
-                          <div
-                            className={`account-section__tracking-banner ${
-                              order.status === "Cancelled"
-                                ? "is-cancelled"
-                                : order.status === "Payment failed"
-                                  ? "is-failed"
-                                  : order.status === "Delivered"
-                                    ? "is-delivered"
-                                    : "is-active"
-                            }`}
-                          >
-                            <span className="account-section__tracking-banner-icon">
-                              {order.status === "Cancelled"
-                                ? "✕"
-                                : order.status === "Payment failed"
-                                  ? "⚠"
-                                  : order.status === "Delivered"
-                                    ? "✓"
-                                    : "↻"}
-                            </span>
-                            <div>
-                              <strong>
-                                {order.status === "Awaiting payment"
-                                  ? "Awaiting payment confirmation"
+                          <div className="account-section__tracking-header">
+                            <div
+                              className={`account-section__tracking-banner ${
+                                order.status === "Cancelled"
+                                  ? "is-cancelled"
                                   : order.status === "Payment failed"
-                                    ? "Payment was not completed"
-                                    : order.status === "Cancelled"
-                                      ? `Cancelled${order.cancelledAt ? ` on ${new Date(order.cancelledAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}` : ""}`
+                                    ? "is-failed"
+                                    : order.status === "Awaiting payment"
+                                      ? "is-pending"
                                       : order.status === "Delivered"
-                                        ? "Order delivered — enjoy your craft!"
-                                        : "Live update from your maker"}
-                              </strong>
-                              {order.updatedAt &&
-                                order.status !== "Cancelled" && (
-                                  <span>
-                                    Last updated{" "}
+                                        ? "is-delivered"
+                                        : "is-active"
+                              }`}
+                            >
+                              <span className="account-section__tracking-banner-icon">
+                                {order.status === "Cancelled"
+                                  ? "✕"
+                                  : order.status === "Payment failed"
+                                    ? "⚠"
+                                    : order.status === "Awaiting payment"
+                                      ? "◷"
+                                      : order.status === "Delivered"
+                                        ? "✓"
+                                        : "↻"}
+                              </span>
+                              <div className="account-section__tracking-banner-copy">
+                                <span className="account-section__tracking-banner-label">
+                                  ORDER STATUS
+                                </span>
+                                <strong>
+                                  {order.status === "Awaiting payment"
+                                    ? "Waiting for payment confirmation"
+                                    : order.status === "Payment failed"
+                                      ? "Payment was not completed"
+                                      : order.status === "Cancelled"
+                                        ? `Order cancelled${order.cancelledAt ? ` on ${new Date(order.cancelledAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}` : ""}`
+                                        : order.status === "Delivered"
+                                          ? "Delivered — enjoy your craft!"
+                                          : `${displayStatus} — updates from your maker`}
+                                </strong>
+                                {order.updatedAt && (
+                                  <span className="account-section__tracking-banner-updated">
+                                    Updated{" "}
                                     {new Date(order.updatedAt).toLocaleString(
                                       "en-IN",
                                       {
@@ -2727,10 +2726,17 @@ export default function AccountSection({
                                     )}
                                   </span>
                                 )}
+                              </div>
                             </div>
+                            <button
+                              type="button"
+                              className="account-section__track-refresh"
+                              onClick={() => onRefreshOrders?.()}
+                            >
+                              <span aria-hidden="true">↻</span> Refresh status
+                            </button>
                           </div>
 
-                          {/* Per-item journey */}
                           {(order.items || []).map((item, index) => {
                             const status = customerOrderStatus(
                               item.fulfillmentStatus ||
@@ -2746,27 +2752,47 @@ export default function AccountSection({
                                 key={`${item.name}-${index}`}
                               >
                                 <div className="account-section__tracking-item-head">
-                                  <strong>{item.name}</strong>
-                                  {orderTrackingStages.includes(status) && (
-                                    <span
-                                      className={`account-section__tracking-badge ${currentStage === orderTrackingStages.length - 1 ? "is-done" : "is-live"}`}
-                                    >
-                                      {trackingStageIcons[status]} {status}
-                                    </span>
-                                  )}
+                                  <div className="account-section__tracking-item-title">
+                                    <strong>{item.name}</strong>
+                                    <small>Quantity: {item.qty}</small>
+                                  </div>
+                                  <span
+                                    className={`account-section__tracking-badge ${currentStage === orderTrackingStages.length - 1 ? "is-done" : currentStage >= 0 ? "is-live" : "is-special"}`}
+                                  >
+                                    {trackingStageIcons[status] || "•"} {status}
+                                  </span>
                                 </div>
 
                                 {orderTrackingStages.includes(status) ? (
-                                  <div className="account-section__tracking-timeline">
+                                  <div
+                                    className="account-section__tracking-timeline"
+                                    role="list"
+                                    aria-label={`${item.name} progress`}
+                                  >
                                     {orderTrackingStages.map(
                                       (stage, stageIndex) => {
                                         const done = stageIndex <= currentStage;
                                         const active =
                                           stageIndex === currentStage;
+                                        const stageUpdate = (
+                                          item.statusHistory || []
+                                        ).find(
+                                          (entry) =>
+                                            customerOrderStatus(
+                                              entry.status,
+                                            ) === stage,
+                                        );
+                                        const stageTimestamp =
+                                          stageUpdate?.at ||
+                                          (stageIndex === 0
+                                            ? order.createdAt
+                                            : null);
                                         return (
                                           <div
                                             key={stage}
                                             className={`account-section__tracking-node ${done ? "is-done" : ""} ${active ? "is-active" : ""}`}
+                                            role="listitem"
+                                            aria-current={active ? "step" : undefined}
                                           >
                                             <div className="account-section__tracking-node-rail">
                                               <div className="account-section__tracking-node-dot">
@@ -2794,9 +2820,27 @@ export default function AccountSection({
                                               </span>
                                               <div>
                                                 <b>{stage}</b>
+                                                {active && (
+                                                  <span className="account-section__tracking-node-state">
+                                                    Current
+                                                  </span>
+                                                )}
                                                 <small>
                                                   {trackingStageDesc[stage]}
                                                 </small>
+                                                {stageTimestamp && (
+                                                  <time className="account-section__tracking-node-time">
+                                                    {new Date(
+                                                      stageTimestamp,
+                                                    ).toLocaleString(
+                                                      "en-IN",
+                                                      {
+                                                        dateStyle: "medium",
+                                                        timeStyle: "short",
+                                                      },
+                                                    )}
+                                                  </time>
+                                                )}
                                               </div>
                                             </div>
                                           </div>
@@ -2805,9 +2849,36 @@ export default function AccountSection({
                                     )}
                                   </div>
                                 ) : (
-                                  <span className="account-section__tracking-special">
+                                  <p className="account-section__tracking-special">
                                     {status}
-                                  </span>
+                                  </p>
+                                )}
+                                {(item.tracking?.carrier ||
+                                  item.tracking?.trackingNumber) && (
+                                  <div className="account-section__tracking-carrier">
+                                    <span>SHIPMENT DETAILS</span>
+                                    <strong>
+                                      {item.tracking.carrier ||
+                                        "Carrier information"}
+                                    </strong>
+                                    {item.tracking.trackingNumber && (
+                                      <small>
+                                        Tracking number:{" "}
+                                        {item.tracking.trackingNumber}
+                                      </small>
+                                    )}
+                                    {/^https?:\/\//i.test(
+                                      item.tracking.trackingUrl || "",
+                                    ) && (
+                                      <a
+                                        href={item.tracking.trackingUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                      >
+                                        Track shipment ↗
+                                      </a>
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             );
