@@ -247,6 +247,7 @@ export default function ProductDetail({
             )}
           </div>
           <p>{product.description}</p>
+          {product.refundsEnabled && <p>Eligible for a refund request within 7 days of delivery.</p>}
           <div className="pdp-maker">
             <span>Made by</span>
             <strong>{product.artisan}</strong>

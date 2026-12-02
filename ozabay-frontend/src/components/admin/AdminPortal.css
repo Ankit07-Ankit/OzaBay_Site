@@ -651,6 +651,11 @@
   font-weight: 700;
 }
 
+.admin-refund-review-flag {
+  color: #936c24 !important;
+  font-weight: 700;
+}
+
 .admin-note {
   max-width: 200px;
   color: #a4473d !important;

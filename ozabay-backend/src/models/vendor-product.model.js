@@ -26,6 +26,7 @@ const vendorProductSchema = new mongoose.Schema(
       maxlength: 60,
     },
     craftState: { type: String, trim: true, maxlength: 80, default: "" },
+    refundsEnabled: { type: Boolean, default: false },
     price: {
       type: Number,
       required: true,

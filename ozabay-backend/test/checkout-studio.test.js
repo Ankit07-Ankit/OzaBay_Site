@@ -148,6 +148,100 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
     body.items[0] = { productId: "1000", quantity: 1 };
     assert.equal((await submit(body)).status, 400);
   });
+  await t.test("refund eligibility is snapshotted onto each order item", async () => {
+    const defaultOrder = await (await submit(checkout("Cash on delivery"))).json();
+    assert.equal(defaultOrder.order.items[0].refundsEnabled, false);
+
+    await VendorProduct.updateOne({ _id: product._id }, { $set: { refundsEnabled: true } });
+    const optedInOrder = await (await submit(checkout("Cash on delivery"))).json();
+    assert.equal(optedInOrder.order.items[0].refundsEnabled, true);
+
+    await VendorProduct.updateOne({ _id: product._id }, { $set: { refundsEnabled: false } });
+    const response = await httpFetch(origin + "/api/orders/mine", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const { orders } = await response.json();
+    const savedOrder = (orderId) => orders.find((order) => order._id === orderId);
+    assert.equal(savedOrder(defaultOrder.order._id).items[0].refundsEnabled, false);
+    assert.equal(savedOrder(optedInOrder.order._id).items[0].refundsEnabled, true);
+  });
+  await t.test("customers can flag declined refund requests for admin review", async () => {
+    const buyer = await User.findOne({ email: customer.email });
+    const declinedOrder = await Order.create({
+      customerId: buyer._id,
+      customer,
+      items: [{
+        productId: product._id,
+        vendorId: vendor._id,
+        name: product.name,
+        quantity: 1,
+        unitPrice: 100,
+        lineTotal: 100,
+        fulfillmentStatus: "Delivered",
+        deliveredAt: new Date(),
+        refundsEnabled: true,
+        returnRequest: { status: "rejected", reason: "Item arrived damaged" },
+      }],
+      total: 100,
+      paymentMethod: "Cash on delivery",
+      paymentStatus: "unpaid",
+      orderStatus: "Delivered",
+    });
+
+    const flagUrl = `/api/orders/${declinedOrder._id}/items/${product._id}/refund-review`;
+    const flagged = await post(flagUrl, {}, accessToken);
+    assert.equal(flagged.status, 200);
+    const result = await flagged.json();
+    assert.ok(result.order.items[0].returnRequest.adminReviewRequestedAt);
+    assert.equal((await post(flagUrl, {}, accessToken)).status, 409);
+
+    const { adminToken } = await (await post("/api/admin/login", {
+      email: "admin@example.com",
+      password: "Admin-Example-Password",
+    })).json();
+    const reviewQueue = await httpFetch(
+      origin + "/api/admin/orders?refundReviewOnly=true",
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+    );
+    assert.equal(reviewQueue.status, 200);
+    const { orders: flaggedOrders, pagination } = await reviewQueue.json();
+    assert.equal(pagination.total, 1);
+    assert.equal(flaggedOrders[0]._id, String(declinedOrder._id));
+    const flaggedSummary = await httpFetch(origin + "/api/admin/summary", {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal((await flaggedSummary.json()).summary.refundReviewRequests, 1);
+
+    const adminHeaders = { Authorization: `Bearer ${adminToken}` };
+    const reviewed = await httpFetch(
+      `${origin}/api/admin/orders/${declinedOrder._id}/items/${product._id}/refund-review`,
+      { method: "PATCH", headers: adminHeaders },
+    );
+    assert.equal(reviewed.status, 200);
+    const savedReview = await Order.findById(declinedOrder._id).lean();
+    assert.ok(savedReview.items[0].returnRequest.adminReviewReviewedAt);
+
+    const clearedQueue = await httpFetch(
+      origin + "/api/admin/orders?refundReviewOnly=true",
+      { headers: adminHeaders },
+    );
+    assert.equal((await clearedQueue.json()).pagination.total, 0);
+    assert.equal((await post(flagUrl, {}, accessToken)).status, 409);
+    const clearedSummary = await httpFetch(origin + "/api/admin/summary", {
+      headers: adminHeaders,
+    });
+    assert.equal((await clearedSummary.json()).summary.refundReviewRequests, 0);
+
+    const retry = await post(
+      `/api/orders/${declinedOrder._id}/items/${product._id}/return`,
+      { reason: "I would like the vendor to review again" },
+      accessToken,
+    );
+    assert.equal(retry.status, 200);
+    const retriedOrder = await Order.findById(declinedOrder._id).lean();
+    assert.equal(retriedOrder.items[0].returnRequest.status, "requested");
+    assert.equal(retriedOrder.items[0].returnRequest.adminReviewReviewedAt, null);
+  });
   await t.test("studio receives the image and the admin can retrieve the brief", async () => {
     const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
     const brief = { customer: { ...customer, quantity: 1, approval: "Yes" }, design: { notes: "Keep the glaze blue" } };
@@ -205,17 +299,24 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
     const form = new FormData();
     for (const [key, value] of Object.entries(fields)) form.set(key, value);
     form.set("craftState", "Rajasthan");
+    form.set("refundsEnabled", "true");
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aNd8AAAAASUVORK5CYII=", "base64");
     form.set("images", new Blob([png], { type: "image/png" }), "vase.png");
     const headers = { Authorization: `Bearer ${token}` };
     const created = await httpFetch(origin + "/api/vendor/products", { method: "POST", headers, body: form });
     assert.equal(created.status, 201);
     const { product: listing } = await created.json();
+    assert.equal(listing.refundsEnabled, true);
     const storefrontOrigin = async () => {
       const { products } = await (await httpFetch(origin + "/api/products")).json();
       return products.find((entry) => entry._id === listing._id).craftState;
     };
+    const storefrontRefundsEnabled = async () => {
+      const { products } = await (await httpFetch(origin + "/api/products")).json();
+      return products.find((entry) => entry._id === listing._id).refundsEnabled;
+    };
     assert.equal(await storefrontOrigin(), "Rajasthan");
+    assert.equal(await storefrontRefundsEnabled(), true);
     for (const [patch, expected] of [[{}, "Rajasthan"], [{ craftState: "Gujarat" }, "Gujarat"], [{ craftState: "" }, ""]]) {
       const updated = await httpFetch(origin + `/api/vendor/products/${listing._id}`, {
         method: "PATCH", headers: { ...headers, "Content-Type": "application/json" },
@@ -223,6 +324,7 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
       });
       assert.equal(updated.status, 200);
       assert.equal(await storefrontOrigin(), expected);
+      assert.equal(await storefrontRefundsEnabled(), true);
     }
   });
 });

@@ -183,6 +183,7 @@ function AdminDashboard() {
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
   const [accountType, setAccountType] = useState("all");
   const [productSort, setProductSort] = useState("newest");
+  const [refundReviewOnly, setRefundReviewOnly] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -213,14 +214,26 @@ function AdminDashboard() {
 
   useEffect(() => {
     let active = true;
-    request("/summary")
-      .then((result) => {
-        if (active) setSummary(result.summary);
-      })
-      .catch((requestError) => {
-        if (active) setError(requestError.message);
-      });
-    return () => { active = false; };
+    const refreshSummary = () => {
+      request("/summary", { cache: "no-store" })
+        .then((result) => {
+          if (active) setSummary(result.summary);
+        })
+        .catch((requestError) => {
+          if (active) setError(requestError.message);
+        });
+    };
+    refreshSummary();
+    const interval = window.setInterval(refreshSummary, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshSummary();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [request, reloadId]);
 
   useEffect(() => {
@@ -255,6 +268,7 @@ function AdminDashboard() {
       search,
       ...(tab === "accounts" ? { type: accountType } : {}),
       ...(tab === "products" ? { sort: productSort } : {}),
+      ...(tab === "orders" && refundReviewOnly ? { refundReviewOnly: "true" } : {}),
     });
     request(`/${tab}?${params}`)
       .then((result) => {
@@ -277,7 +291,7 @@ function AdminDashboard() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [accountType, page, productSort, reloadId, request, search, tab]);
+  }, [accountType, page, productSort, refundReviewOnly, reloadId, request, search, tab]);
 
   useEffect(() => {
     if (tab !== "support") return undefined;
@@ -344,6 +358,25 @@ function AdminDashboard() {
     try {
       await request(`/accounts/${account._id}`, { method: "DELETE" });
       setNotice("Account removed.");
+      setReloadId((current) => current + 1);
+    } catch (actionError) {
+      setError(actionError.message);
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const markRefundReviewReviewed = async (order, item) => {
+    const reviewKey = `${order._id}:${item.productId}`;
+    setBusyId(reviewKey);
+    setError("");
+    setNotice("");
+    try {
+      await request(
+        `/orders/${encodeURIComponent(order._id)}/items/${encodeURIComponent(item.productId)}/refund-review`,
+        { method: "PATCH" },
+      );
+      setNotice("Refund review marked as reviewed.");
       setReloadId((current) => current + 1);
     } catch (actionError) {
       setError(actionError.message);
@@ -473,6 +506,14 @@ function AdminDashboard() {
           onClick={() => { setTab("orders"); setPage(1); }}
         >
           <span aria-hidden="true">▤</span> Orders & payments
+          {summary?.refundReviewRequests > 0 && (
+            <em
+              className="admin-nav-badge"
+              aria-label={`${summary.refundReviewRequests} orders with refund requests flagged for admin review`}
+            >
+              {summary.refundReviewRequests}
+            </em>
+          )}
         </button>
         <button
           className={`admin-nav-item ${tab === "products" ? "is-current" : ""}`}
@@ -610,6 +651,22 @@ function AdminDashboard() {
                       <option value="all">All accounts</option>
                       <option value="user">Customers</option>
                       <option value="vendor">Vendors</option>
+                    </select>
+                  </>
+                )}
+                {tab === "orders" && (
+                  <>
+                    <label htmlFor="order-review-filter">Show</label>
+                    <select
+                      id="order-review-filter"
+                      value={refundReviewOnly ? "flagged" : "all"}
+                      onChange={(event) => {
+                        setRefundReviewOnly(event.target.value === "flagged");
+                        setPage(1);
+                      }}
+                    >
+                      <option value="all">All orders</option>
+                      <option value="flagged">Refunds flagged for review</option>
                     </select>
                   </>
                 )}
@@ -865,6 +922,28 @@ function AdminDashboard() {
                                     )}
                                   {item.returnRequest?.reason && (
                                     <small>Return reason: {item.returnRequest.reason}</small>
+                                  )}
+                                  {item.returnRequest?.adminReviewRequestedAt && (
+                                    <>
+                                      <small className="admin-refund-review-flag">
+                                        Customer flagged for admin review · {formatDateTime(item.returnRequest.adminReviewRequestedAt)}
+                                      </small>
+                                      <button
+                                        type="button"
+                                        className="admin-action-button"
+                                        disabled={busyId === `${order._id}:${item.productId}`}
+                                        onClick={() => markRefundReviewReviewed(order, item)}
+                                      >
+                                        {busyId === `${order._id}:${item.productId}`
+                                          ? "Saving…"
+                                          : "Mark reviewed"}
+                                      </button>
+                                    </>
+                                  )}
+                                  {item.returnRequest?.adminReviewReviewedAt && (
+                                    <small className="admin-refund-review-flag">
+                                      Admin review completed · {formatDateTime(item.returnRequest.adminReviewReviewedAt)}
+                                    </small>
                                   )}
                                 </li>
                               ))}

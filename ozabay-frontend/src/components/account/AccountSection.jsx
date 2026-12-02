@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { money } from "../../utils/formatCurrency.js";
+import { getRefundRequestWindow } from "../../utils/refundEligibility.js";
 import "./AccountSection.css";
 
 function passwordScore(value) {
@@ -90,6 +91,7 @@ export default function AccountSection({
   onCancelOrder,
   onRequestOrderItemCancellation,
   onRequestOrderItemReturn,
+  onRequestRefundAdminReview,
   onListSupportMessages,
   onGetSupportUnreadCount,
   onCreateSupportMessage,
@@ -131,6 +133,8 @@ export default function AccountSection({
   const [returnCustomText, setReturnCustomText] = useState("");
   const [returnFeedback, setReturnFeedback] = useState({}); // { [itemKey]: { type: "success" | "error", message: string, reason?: string } }
   const [returnError, setReturnError] = useState({}); // { [itemKey]: string }
+  const [refundReviewError, setRefundReviewError] = useState({});
+  const [refundReviewBusyItemId, setRefundReviewBusyItemId] = useState("");
   const [trackingOrderId, setTrackingOrderId] = useState("");
   const [showPasswords, setShowPasswords] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -249,7 +253,7 @@ export default function AccountSection({
       );
       const successMessage =
         result?.message ||
-        "Return request submitted! The maker will review your request.";
+        "Refund request submitted! The maker will review your request.";
 
       // Display beautiful feedback message directly in UI (no alerts / popups)
       setReturnFeedback((prev) => ({
@@ -266,11 +270,27 @@ export default function AccountSection({
       setReturnCustomText("");
     } catch (requestError) {
       const errorText =
-        requestError.message || "Unable to submit return request.";
+        requestError.message || "Unable to submit refund request.";
       setReturnError((prev) => ({ ...prev, [itemKey]: errorText }));
       setCancelOrderError(errorText);
     } finally {
       setReturningItemId("");
+    }
+  };
+
+  const requestRefundAdminReview = async (order, item) => {
+    const itemKey = `${order.id}:${item.productId}`;
+    setRefundReviewBusyItemId(itemKey);
+    setRefundReviewError((current) => ({ ...current, [itemKey]: "" }));
+    try {
+      await onRequestRefundAdminReview(order.id, item.productId);
+    } catch (requestError) {
+      setRefundReviewError((current) => ({
+        ...current,
+        [itemKey]: requestError.message || "Unable to flag this request for admin review.",
+      }));
+    } finally {
+      setRefundReviewBusyItemId("");
     }
   };
 
@@ -2016,15 +2036,10 @@ export default function AccountSection({
                       <div className="account-section__order-items">
                         {order.items.map((item, index) => {
                           const itemKey = `${order.id}:${item.productId}`;
-                          const deliveredAt = item.deliveredAt
-                            ? new Date(item.deliveredAt).getTime()
-                            : 0;
-                          const returnDeadline =
-                            deliveredAt + 7 * 24 * 60 * 60 * 1000;
-                          const isReturnEligible =
-                            deliveredAt > 0 &&
-                            deliveredAt <= Date.now() &&
-                            Date.now() < returnDeadline;
+                          const {
+                            eligible: isReturnEligible,
+                            expired: isRefundWindowExpired,
+                          } = getRefundRequestWindow(item);
                           const isReturnFormOpen = returnFormKey === itemKey;
                           const isCancellationFormOpen = cancellationFormKey === itemKey;
                           const isReturningThis = returningItemId === itemKey;
@@ -2165,6 +2180,7 @@ export default function AccountSection({
                                 {item.fulfillmentStatus === "Delivered" &&
                                   item.returnRequest?.status !== "requested" &&
                                   item.returnRequest?.status !== "approved" &&
+                                  !item.returnRequest?.adminReviewRequestedAt &&
                                   onRequestOrderItemReturn &&
                                   isReturnEligible && (
                                     <button
@@ -2178,29 +2194,70 @@ export default function AccountSection({
                                       {isReturningThis
                                         ? "Requesting…"
                                         : isReturnFormOpen
-                                          ? "✕ Close return"
+                                          ? "✕ Close refund request"
                                           : item.returnRequest?.status ===
                                               "rejected"
-                                            ? "↩ Request return again"
-                                            : "↩ Request return"}
+                                            ? "↩ Request refund again"
+                                            : "↩ Request refund"}
                                     </button>
+                                  )}
+                                {item.fulfillmentStatus === "Delivered" &&
+                                  item.refundsEnabled !== true &&
+                                  !["requested", "approved"].includes(
+                                    item.returnRequest?.status,
+                                  ) && (
+                                    <small className="account-section__return-expired">
+                                      Refund requests are not available for this item.
+                                    </small>
                                   )}
                                 {item.fulfillmentStatus === "Delivered" &&
                                   item.returnRequest?.status === "rejected" &&
                                   !isReturnFormOpen && (
                                     <small className="account-section__return-status account-section__return-status--rejected">
-                                      Previous return request declined
+                                      Previous refund request declined
                                     </small>
                                   )}
+                                {item.returnRequest?.status === "rejected" &&
+                                  (item.returnRequest.adminReviewRequestedAt ? (
+                                    <small className="account-section__return-status account-section__return-status--requested">
+                                      Flagged for admin review
+                                      {" · "}
+                                      {new Date(item.returnRequest.adminReviewRequestedAt).toLocaleDateString("en-IN")}
+                                    </small>
+                                  ) : item.returnRequest.adminReviewReviewedAt ? (
+                                    <small className="account-section__return-status account-section__return-status--approved">
+                                      Admin review completed
+                                      {" · "}
+                                      {new Date(item.returnRequest.adminReviewReviewedAt).toLocaleDateString("en-IN")}
+                                    </small>
+                                  ) : (
+                                    onRequestRefundAdminReview && (
+                                      <button
+                                        type="button"
+                                        className="account-section__return-button"
+                                        disabled={refundReviewBusyItemId === itemKey}
+                                        onClick={() => requestRefundAdminReview(order, item)}
+                                      >
+                                        {refundReviewBusyItemId === itemKey
+                                          ? "Flagging for review…"
+                                          : "Ask OzaBay admin to review"}
+                                      </button>
+                                    )
+                                  ))}
+                                {refundReviewError[itemKey] && (
+                                  <small
+                                    className="account-section__return-status account-section__return-status--rejected"
+                                    role="alert"
+                                  >
+                                    {refundReviewError[itemKey]}
+                                  </small>
+                                )}
                                 {item.fulfillmentStatus === "Delivered" &&
                                   (!item.returnRequest ||
                                     item.returnRequest.status === "none") &&
-                                  item.deliveredAt &&
-                                  Date.now() >=
-                                    new Date(item.deliveredAt).getTime() +
-                                      7 * 24 * 60 * 60 * 1000 && (
+                                  isRefundWindowExpired && (
                                     <small className="account-section__return-expired">
-                                      7-day return window ended
+                                      7-day refund request window ended
                                     </small>
                                   )}
                               </div>
@@ -2276,8 +2333,8 @@ export default function AccountSection({
                                     <strong>
                                       {returnFeedback[itemKey].type ===
                                       "success"
-                                        ? "Return request submitted"
-                                        : "Unable to process return"}
+                                        ? "Refund request submitted"
+                                        : "Unable to process refund request"}
                                     </strong>
                                     <p>{returnFeedback[itemKey].message}</p>
                                     {returnFeedback[itemKey].reason && (
@@ -2342,11 +2399,15 @@ export default function AccountSection({
                                       <p>
                                         {item.returnRequest.status ===
                                         "approved"
-                                          ? "The artisan approved your return. OzaBay support will follow up with return collection instructions and, if you have paid, the refund status."
+                                          ? "The artisan approved your return. OzaBay support will follow up with return instructions and process any refund for paid items."
                                           : item.returnRequest.status ===
                                               "rejected"
-                                            ? "The maker was unable to accept this return. If eligible, you may submit again or reach our Customer Concierge."
-                                            : "Your return request has been received by the artisan. You will be updated once reviewed."}
+                                            ? item.returnRequest.adminReviewRequestedAt
+                                              ? "The maker declined this refund request. OzaBay admin has been asked to review it."
+                                              : item.returnRequest.adminReviewReviewedAt
+                                                ? "OzaBay admin has reviewed your flag. Check Support for any follow-up."
+                                                : "The maker declined this refund request. You can try again within seven days or ask OzaBay admin to review it."
+                                            : "Your refund request has been received by the artisan. You will be updated once reviewed."}
                                       </p>
                                       {item.returnRequest.reason && (
                                         <small className="account-section__return-status-card-reason">
@@ -2363,7 +2424,7 @@ export default function AccountSection({
                                 <div
                                   className="account-section__return-panel"
                                   role="region"
-                                  aria-label={`Return request for ${item.name}`}
+                                  aria-label={`Refund request for ${item.name}`}
                                 >
                                   <div className="account-section__return-panel-head">
                                     <div className="account-section__return-panel-head-icon">
@@ -2371,15 +2432,15 @@ export default function AccountSection({
                                     </div>
                                     <div>
                                       <p className="eyebrow">
-                                        Artisan return guarantee
+                                        Refund request
                                       </p>
                                       <h4>
-                                        Return <em>{item.name}</em>
+                                        Request a refund for <em>{item.name}</em>
                                       </h4>
                                       <p>
-                                        Please select the reason for returning
-                                        this piece. The maker will review your
-                                        request within 2 business days.
+                                        Please select a reason for your request.
+                                        The maker will review it within 2
+                                        business days.
                                       </p>
                                     </div>
                                   </div>
@@ -2508,7 +2569,7 @@ export default function AccountSection({
                                     >
                                       {isReturningThis
                                         ? "Submitting request…"
-                                        : "Submit return request ↗"}
+                                        : "Submit refund request ↗"}
                                     </button>
                                     <button
                                       type="button"

@@ -8,6 +8,7 @@ const emptyProduct = {
   description: "",
   category: "",
   craftState: "",
+  refundsEnabled: false,
   price: "",
   discountPercent: "0",
   offer: "",
@@ -571,6 +572,7 @@ export default function VendorDashboard({ account, request }) {
       description: product.description,
       category: product.category,
       craftState: product.craftState || "",
+      refundsEnabled: product.refundsEnabled === true,
       price: String(product.price),
       discountPercent: String(product.discountPercent || 0),
       offer: product.offer || "",
@@ -1203,6 +1205,11 @@ export default function VendorDashboard({ account, request }) {
                 value={form.offer}
                 onChange={(event) => setForm({ ...form, offer: event.target.value })}
               />
+            </label>
+            <label className="v-checkbox-label">
+              <input type="checkbox" checked={form.refundsEnabled}
+                onChange={(event) => setForm({ ...form, refundsEnabled: event.target.checked })} />
+              Allow refund requests for this product within 7 days of delivery
             </label>
           </div>
 

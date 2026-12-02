@@ -23,6 +23,7 @@ const orderItemSchema = new mongoose.Schema(
       default: "Received",
     },
     deliveredAt: { type: Date, default: null },
+    refundsEnabled: { type: Boolean, default: false },
     tracking: {
       carrier: { type: String, default: "", maxlength: 80 },
       trackingNumber: { type: String, default: "", maxlength: 80 },
@@ -80,6 +81,8 @@ const orderItemSchema = new mongoose.Schema(
         ref: "User",
         default: null,
       },
+      adminReviewRequestedAt: { type: Date, default: null },
+      adminReviewReviewedAt: { type: Date, default: null },
     },
   },
   { _id: false },

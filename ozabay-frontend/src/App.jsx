@@ -124,7 +124,7 @@ function SupportModal({ onClose, onGoToOrders }) {
     },
     {
       q: "What is your return and refund policy?",
-      a: "You can request a return on an item within 7 days of delivery. Open your Account → Orders and select 'Request return'. The maker reviews the request. If a paid item is approved, OzaBay support will follow up about the refund; the refund is not automatic.",
+      a: "If the maker offers seven-day refunds for your item, open Account → Orders and select ‘Request refund’ within 7 days of delivery. The maker reviews the return request. If declined, you can ask OzaBay admin to review it. Support arranges refunds for approved, paid items.",
     },
     {
       q: "How do I cancel an order?",
@@ -153,7 +153,7 @@ function SupportModal({ onClose, onGoToOrders }) {
     {
       title: "Returns & Refunds",
       icon: "↩",
-      body: "7-day return window from the date of delivery. Raise a return request via Account → Orders. The maker reviews each request and support follows up about collection. If a paid item is approved, OzaBay support will confirm the refund status; processing is not automatic.",
+      body: "Makers choose which products qualify for seven-day refunds. For an eligible item, select ‘Request refund’ in Account → Orders within 7 days of delivery. After the maker approves the return, support follows up about collection and any refund due.",
     },
     {
       title: "Privacy Policy",
@@ -776,6 +776,7 @@ export default function App() {
               name: product.name,
               category: product.category,
               craftState: product.craftState || "",
+              refundsEnabled: product.refundsEnabled === true,
               priceValue,
               price: money(priceValue),
               image: apiUrl(product.images[0]),
@@ -1158,6 +1159,7 @@ export default function App() {
                 priceValue: item.unitPrice,
                 fulfillmentStatus: item.fulfillmentStatus,
                 deliveredAt: item.deliveredAt,
+                refundsEnabled: item.refundsEnabled === true,
                 cashOnDelivery: item.cashOnDelivery,
                 tracking: item.tracking,
                 statusHistory: item.statusHistory,
@@ -1398,6 +1400,7 @@ export default function App() {
         priceValue: item.unitPrice,
         fulfillmentStatus: item.fulfillmentStatus,
         deliveredAt: item.deliveredAt,
+        refundsEnabled: item.refundsEnabled === true,
         cashOnDelivery: item.cashOnDelivery,
         tracking: item.tracking,
         statusHistory: item.statusHistory,
@@ -1438,6 +1441,7 @@ export default function App() {
         priceValue: item.unitPrice,
         fulfillmentStatus: item.fulfillmentStatus,
         deliveredAt: item.deliveredAt,
+        refundsEnabled: item.refundsEnabled === true,
         cashOnDelivery: item.cashOnDelivery,
         tracking: item.tracking,
         statusHistory: item.statusHistory,
@@ -1474,6 +1478,7 @@ export default function App() {
         priceValue: item.unitPrice,
         fulfillmentStatus: item.fulfillmentStatus,
         deliveredAt: item.deliveredAt,
+        refundsEnabled: item.refundsEnabled === true,
         cashOnDelivery: item.cashOnDelivery,
         tracking: item.tracking,
         statusHistory: item.statusHistory,
@@ -1490,6 +1495,28 @@ export default function App() {
     };
     setOrders((current) =>
       current.map((existing) => (existing.id === order.id ? order : existing)),
+    );
+    return result;
+  };
+  const requestOrderItemRefundAdminReview = async (orderId, productId) => {
+    const result = await requestAuthenticatedApi(
+      `/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(productId)}/refund-review`,
+      { method: "POST" },
+    );
+    const savedItem = result.order.items.find(
+      (item) => String(item.productId) === String(productId),
+    );
+    setOrders((current) =>
+      current.map((order) => order.id !== orderId
+        ? order
+        : {
+            ...order,
+            items: order.items.map((item) =>
+              String(item.productId) === String(productId)
+                ? { ...item, returnRequest: savedItem.returnRequest }
+                : item,
+            ),
+          }),
     );
     return result;
   };
@@ -3273,6 +3300,7 @@ export default function App() {
                       orders={orders}
                       onCancelOrder={cancelCustomerOrder}
                       onRequestOrderItemReturn={requestOrderItemReturn}
+                      onRequestRefundAdminReview={requestOrderItemRefundAdminReview}
                       onRequestOrderItemCancellation={requestOrderItemCancellation}
                       onRefreshOrders={() => customerOrdersRefreshRef.current?.()}
                       onListSupportMessages={listSupportMessages}
