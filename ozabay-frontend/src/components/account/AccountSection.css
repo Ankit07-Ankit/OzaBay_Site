@@ -677,40 +677,29 @@
   margin-top:14px;
   padding:0 12px 12px;
   border:1px solid #e6eaf0;
-  border-radius:18px;
-  background:linear-gradient(180deg,#f6f8fb 0%,#f2f5f8 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
+  border-radius:12px;
+  background:#fff;
 }
 .account-section__tracking-header{display:flex;align-items:stretch;gap:12px;padding-top:12px}
 .account-section__tracking-banner{
   flex:1;
   min-width:0;
   align-items:center;
-  gap:13px;
-  padding:16px 18px;
-  border:1px solid #dfeaf2;
-  border-radius:14px;
-  background:linear-gradient(125deg,#f2f8fc,#e8f2f8);
+  gap:10px;
+  padding:8px 0;
+  border:0;
+  border-radius:0;
+  background:transparent;
 }
-.account-section__tracking-banner.is-delivered{border-color:#d6eadc;background:linear-gradient(125deg,#f2faf4,#e8f5eb)}
-.account-section__tracking-banner.is-cancelled{border-color:#f0dedd;background:linear-gradient(125deg,#fff8f7,#fff1ef)}
-.account-section__tracking-banner.is-failed{border-color:#f1e4c9;background:linear-gradient(125deg,#fffaf0,#fff4df)}
-.account-section__tracking-banner.is-pending{border-color:#e8e0cd;background:linear-gradient(125deg,#fbf8f0,#f6f0e2)}
-.account-section__tracking-banner-icon{
-  width:40px;height:40px;
-  border:1px solid rgba(33,118,174,.12);
-  background:#fff;
-  color:#2176ae;
-  box-shadow:0 3px 10px rgba(7,26,54,.06);
-}
-.is-delivered .account-section__tracking-banner-icon{color:#34754a}
-.is-cancelled .account-section__tracking-banner-icon{color:#a34b42}
-.is-failed .account-section__tracking-banner-icon{color:#986d22}
-.is-pending .account-section__tracking-banner-icon{color:#846a37}
+.account-section__tracking-banner.is-active,
+.account-section__tracking-banner.is-delivered,
+.account-section__tracking-banner.is-cancelled,
+.account-section__tracking-banner.is-failed,
+.account-section__tracking-banner.is-pending{background:transparent}
 .account-section__tracking-banner-copy{min-width:0}
-.account-section__tracking-banner-label{display:block;margin:0 0 5px;color:#748195;font-size:8px;font-weight:800;letter-spacing:.14em}
-.account-section__tracking-banner strong{font-size:14px;letter-spacing:-.01em}
-.account-section__tracking-banner-updated{display:block;margin-top:5px;color:#778395;font-size:10px}
+.account-section__tracking-banner-label{display:block;margin:0 0 3px;color:#748195;font-size:8px;font-weight:700;letter-spacing:.08em}
+.account-section__tracking-banner strong{font-size:13px;letter-spacing:0}
+.account-section__tracking-banner-updated{display:block;margin-top:3px;color:#778395;font-size:9px}
 .account-section__track-refresh{
   display:flex;
   align-items:center;
@@ -719,32 +708,32 @@
   align-self:center;
   flex-shrink:0;
   margin:0;
-  padding:10px 12px;
+  padding:8px 10px;
   border-color:#d7e0ea;
-  border-radius:10px;
+  border-radius:7px;
   color:#344963;
   font-size:10px;
-  transition:background .2s ease,border-color .2s ease,transform .2s ease;
 }
 .account-section__track-refresh span{font-size:14px;line-height:1}
-.account-section__track-refresh:hover{transform:translateY(-1px)}
+.account-section__track-refresh:hover{background:#f7f8fa}
 .account-section__tracking-item{
   margin-top:12px;
-  padding:18px;
-  border:1px solid #e3e8ef;
-  border-radius:14px;
-  background:rgba(255,255,255,.94);
-  box-shadow:0 5px 16px rgba(7,26,54,.035);
+  padding:12px 0;
+  border:0;
+  border-top:1px solid #e7ebf0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
 }
-.account-section__tracking-item+.account-section__tracking-item{border-top:1px solid #e3e8ef}
-.account-section__tracking-item-head{align-items:center;margin-bottom:16px}
+.account-section__tracking-item+.account-section__tracking-item{border-top:1px solid #e7ebf0}
+.account-section__tracking-item-head{align-items:center;margin-bottom:10px}
 .account-section__tracking-item-title{display:grid;gap:4px;min-width:0}
-.account-section__tracking-item-title strong{color:#172b46;font-family:var(--serif);font-size:20px;font-weight:500;line-height:1.2}
+.account-section__tracking-item-title strong{color:#172b46;font-family:var(--sans);font-size:14px;font-weight:700;line-height:1.2}
 .account-section__tracking-item-title small{color:#8792a0;font-size:10px}
-.account-section__tracking-badge{padding:6px 11px;border:1px solid transparent;font-size:10px}
-.account-section__tracking-badge.is-live{border-color:#d5e8f3;background:#eff8fc;color:#216b97}
-.account-section__tracking-badge.is-done{border-color:#d1e8d8;background:#eff9f1;color:#34754a}
-.account-section__tracking-badge.is-special{border-color:#f0dfc4;background:#fff8ec;color:#88631f}
+.account-section__tracking-badge{padding:4px 0;border:0;border-radius:0;background:transparent;font-size:10px}
+.account-section__tracking-badge.is-live{color:#216b97}
+.account-section__tracking-badge.is-done{color:#34754a}
+.account-section__tracking-badge.is-special{color:#88631f}
 .account-section__tracking-timeline{gap:0}
 .account-section__tracking-node{gap:12px}
 .account-section__tracking-node-rail{width:26px}
@@ -759,64 +748,110 @@
   align-items:flex-start;
   gap:9px;
   margin:0 0 7px;
-  padding:8px 10px;
-  border:1px solid transparent;
-  border-radius:10px;
-  transition:background .2s ease,border-color .2s ease;
+  padding:6px 0;
+  border:0;
+  border-radius:0;
 }
-.account-section__tracking-node.is-active .account-section__tracking-node-copy{border-color:#d9eaf4;background:#f4f9fc}
-.account-section__tracking-node-icon{font-size:14px}
+.account-section__tracking-node.is-active .account-section__tracking-node-copy{background:transparent}
 .account-section__tracking-node-copy b{font-size:12px}
 .account-section__tracking-node-copy small{color:#7d8998;font-size:10px}
 .account-section__tracking-node-state{
   display:inline-flex;
-  margin:0 0 0 8px;
-  padding:3px 7px;
-  border-radius:999px;
-  background:#e5f2f8;
+  margin:3px 0 0;
+  padding:0;
+  border-radius:0;
+  background:transparent;
   color:#216b97;
   font-size:8px;
-  font-weight:800;
-  letter-spacing:.06em;
+  font-weight:700;
+  letter-spacing:.04em;
   text-transform:uppercase;
-  vertical-align:1px;
 }
 .account-section__tracking-node-time{display:block;margin-top:5px;color:#8893a1;font-size:9px;line-height:1.4}
 .account-section__tracking-special{
   display:block;
   margin:0;
-  padding:12px 14px;
-  border:1px solid #f0dfc4;
-  border-radius:10px;
-  background:#fff9ef;
+  padding:8px 0;
+  border:0;
+  border-top:1px solid #e7ebf0;
+  border-radius:0;
+  background:transparent;
   color:#77591f;
   font-size:11px;
   line-height:1.5;
 }
 .account-section__tracking-carrier{
-  display:grid;
-  gap:5px;
-  margin:12px 0 0 38px;
-  padding:12px 14px;
-  border:1px solid #e4eaf0;
-  border-radius:10px;
-  background:#f8fafc;
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:6px 10px;
+  margin:8px 0 0;
+  padding:8px 0 0;
+  border:0;
+  border-top:1px solid #e7ebf0;
+  border-radius:0;
+  background:transparent;
 }
-.account-section__tracking-carrier>span{color:#8591a0;font-size:8px;font-weight:800;letter-spacing:.12em}
+.account-section__tracking-carrier>span{color:#8591a0;font-size:8px;font-weight:700;letter-spacing:.08em}
 .account-section__tracking-carrier strong{color:#30445e;font-size:11px}
 .account-section__tracking-carrier small{color:#758294;font-size:10px}
-.account-section__tracking-carrier a{width:max-content;margin-top:2px;font-size:10px}
+.account-section__tracking-carrier a{font-size:10px}
 @media(max-width:640px){
-  .account-section__order-tracking{padding:0 9px 9px;border-radius:14px}
+  .account-section__order-tracking{padding:0 10px 10px;border-radius:10px}
   .account-section__tracking-header{flex-direction:column;gap:8px}
-  .account-section__tracking-banner{padding:13px 12px}
-  .account-section__tracking-banner-icon{width:36px;height:36px}
+  .account-section__tracking-banner{padding:6px 0}
   .account-section__tracking-banner strong{font-size:12px}
   .account-section__track-refresh{align-self:flex-end;padding:8px 10px}
-  .account-section__tracking-item{padding:14px 12px;border-radius:12px}
+  .account-section__tracking-item{padding:10px 0}
   .account-section__tracking-item-head{align-items:flex-start}
-  .account-section__tracking-item-title strong{font-size:18px}
+  .account-section__tracking-item-title strong{font-size:13px}
   .account-section__tracking-badge{white-space:nowrap}
-  .account-section__tracking-node-copy{padding:8px}
-  .account-section__tracking-carrier{margin-left:0}
+  .account-section__tracking-node-copy{padding:6px 0}
+}
+@media(min-width:721px){
+  .account-section__tracking-timeline{
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    align-items:start;
+  }
+  .account-section__tracking-node{
+    min-width:0;
+    flex-direction:column;
+    gap:0;
+  }
+  .account-section__tracking-node-rail{
+    width:100%;
+    height:27px;
+    flex-direction:row;
+  }
+  .account-section__tracking-node-line{
+    width:auto;
+    min-height:0;
+    height:2px;
+    margin:0 3px;
+  }
+  .account-section__tracking-node-copy{
+    display:block;
+    min-height:0;
+    margin:5px 8px 0 0;
+    padding:4px 0;
+  }
+  .account-section__tracking-node-copy b{font-size:11px}
+  .account-section__tracking-node-copy small{font-size:9px;line-height:1.45}
+  .account-section__tracking-node-time{font-size:8px}
+}
+@media(max-width:720px){
+  .account-section__tracking-timeline{display:flex;flex-direction:column}
+  .account-section__tracking-node{flex-direction:row;gap:12px}
+  .account-section__tracking-node-rail{width:26px;height:auto;flex-direction:column}
+  .account-section__tracking-node-line{width:2px;min-height:20px;height:auto;margin:4px 0}
+  .account-section__tracking-node-copy{
+    display:flex;
+    grid-template-columns:none;
+    min-height:0;
+    margin:0 0 7px;
+  }
+  .account-section__tracking-node-copy b{font-size:11px}
+  .account-section__tracking-node-copy small{font-size:9px}
+  .account-section__tracking-node-time{font-size:9px}
 }

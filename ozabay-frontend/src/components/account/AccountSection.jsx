@@ -30,14 +30,6 @@ const orderTrackingStages = [
   "Delivered",
 ];
 
-const trackingStageIcons = {
-  "In progress": "📋",
-  Crafting: "🪄",
-  Shipped: "📦",
-  "Out for delivery": "🚚",
-  Delivered: "✅",
-};
-
 const trackingStageDesc = {
   "In progress": "Order confirmed & payment verified",
   Crafting: "Artisan is handcrafting your piece",
@@ -2688,17 +2680,6 @@ export default function AccountSection({
                                         : "is-active"
                               }`}
                             >
-                              <span className="account-section__tracking-banner-icon">
-                                {order.status === "Cancelled"
-                                  ? "✕"
-                                  : order.status === "Payment failed"
-                                    ? "⚠"
-                                    : order.status === "Awaiting payment"
-                                      ? "◷"
-                                      : order.status === "Delivered"
-                                        ? "✓"
-                                        : "↻"}
-                              </span>
                               <div className="account-section__tracking-banner-copy">
                                 <span className="account-section__tracking-banner-label">
                                   ORDER STATUS
@@ -2759,7 +2740,7 @@ export default function AccountSection({
                                   <span
                                     className={`account-section__tracking-badge ${currentStage === orderTrackingStages.length - 1 ? "is-done" : currentStage >= 0 ? "is-live" : "is-special"}`}
                                   >
-                                    {trackingStageIcons[status] || "•"} {status}
+                                    {status}
                                   </span>
                                 </div>
 
@@ -2815,9 +2796,6 @@ export default function AccountSection({
                                               )}
                                             </div>
                                             <div className="account-section__tracking-node-copy">
-                                              <span className="account-section__tracking-node-icon">
-                                                {trackingStageIcons[stage]}
-                                              </span>
                                               <div>
                                                 <b>{stage}</b>
                                                 {active && (
