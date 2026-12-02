@@ -88,6 +88,24 @@ body{overflow-x:hidden}
 
 /* Calm global motion: use opacity + distance rather than vibration/jitter. */
 .reveal{transform:translate3d(0,28px,0);transition:opacity 1s var(--ease-luxury),transform 1s var(--ease-luxury);filter:none!important}.reveal.is-visible{animation:none!important;opacity:1;transform:none}
+
+.track-form select{flex:1;min-width:0;border:0;border-bottom:1px solid var(--navy);background:transparent;padding:13px 0;outline:none;color:var(--navy)}
+.track-form button:disabled{opacity:.5;cursor:not-allowed}
+.track-status-preview{display:grid;align-content:center;gap:8px;min-height:180px;border-left:1px solid var(--line);padding-left:30px}
+.track-status-preview>span,.tracking-order-select{color:#858c97;font-size:9px;letter-spacing:.1em;text-transform:uppercase}
+.track-status-preview>strong{font-family:var(--serif);font-size:30px;font-weight:400}
+.track-status-preview>small{color:#777f89;font-size:11px;line-height:1.7}
+.tracking-order-select{display:grid;gap:7px;margin:18px 0}
+.tracking-order-select select{border:1px solid var(--line);background:#fff;padding:10px;color:var(--navy);font:inherit;font-size:11px;letter-spacing:normal;text-transform:none}
+.tracking-order-status,.tracking-empty{color:#737b86;line-height:1.7}
+.tracking-order-status strong{color:var(--navy)}
+.tracking-order-item{border-top:1px solid var(--line);padding-top:8px;margin-top:24px}
+.tracking-order-item h3{font-family:var(--serif);font-size:24px;font-weight:400;margin:14px 0 0}
+.tracking-order-special{display:inline-block;margin:12px 0;padding:8px 12px;background:var(--cream);color:var(--navy);font-size:11px}
+.tracking-courier{margin:0 0 18px;color:#777f89;font-size:11px}
+.tracking-courier a{color:var(--navy);text-decoration:underline}
+.tracking-refresh{border:0;background:transparent;padding:10px 0;color:var(--navy);font-size:10px;text-decoration:underline;cursor:pointer}
+@media(max-width:680px){.track-status-preview{min-height:0;border-left:0;border-top:1px solid var(--line);padding:24px 0 0}.track-form select{font-size:11px}}
 .collection-card,.artisan-card,.bundle-card,.journal-grid article,.product-card{transition:transform .8s var(--ease-luxury),box-shadow .8s var(--ease-luxury)}
 .collection-card:hover,.artisan-card:hover,.bundle-card:hover,.journal-grid article:hover{transform:translateY(-8px)}
 .product-card:hover{transform:perspective(1200px) translateY(-8px) rotateX(.8deg)}
