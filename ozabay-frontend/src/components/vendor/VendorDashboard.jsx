@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiUrl } from "../../utils/api.js";
+import { INDIA_CRAFTS, INDIA_UTS } from "../../data/regionalCrafts.js";
 import "./VendorDashboard.css";
 
 const emptyProduct = {
   name: "",
   description: "",
   category: "",
+  craftState: "",
   price: "",
   discountPercent: "0",
   offer: "",
@@ -568,6 +570,7 @@ export default function VendorDashboard({ account, request }) {
       name: product.name,
       description: product.description,
       category: product.category,
+      craftState: product.craftState || "",
       price: String(product.price),
       discountPercent: String(product.discountPercent || 0),
       offer: product.offer || "",
@@ -1121,6 +1124,16 @@ export default function VendorDashboard({ account, request }) {
               </div>
             </label>
 
+            <label className="v-label">
+              <span>State of origin</span>
+              <select className="v-select" value={form.craftState}
+                onChange={(event) => setForm({ ...form, craftState: event.target.value })}>
+                <option value="">Select where this piece was made</option>
+                {[...INDIA_CRAFTS, ...INDIA_UTS].map((region) => (
+                  <option key={region.code} value={region.name}>{region.name}</option>
+                ))}
+              </select>
+            </label>
             <label className="v-label">
               <span>Artisan Description & Story *</span>
               <textarea

@@ -58,7 +58,8 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
   const customer = { name: "Test Customer", email: "buyer@example.com", phone: "9000000000", city: "Jaipur", address: "12 Test Street", pincode: "302001" };
   const password = "Example-Password-2026";
   await User.create({ ...customer, verified: true, password: bcrypt.hashSync(password, 4) });
-  const vendor = await User.create({ name: "Test Maker", email: "maker@example.com", accountType: "vendor" });
+  const vendor = await User.create({ name: "Test Maker", email: "maker@example.com", accountType: "vendor",
+    verified: true, password: bcrypt.hashSync(password, 4) });
   const product = await VendorProduct.create({ vendorId: vendor._id, name: "Blue bowl", category: "Ceramics", description: "Handmade test bowl", images: ["/bowl.jpg"], price: 100 });
   const { accessToken } = await (await post("/api/auth/login", { email: customer.email, password })).json();
   assert.ok(accessToken);
@@ -175,7 +176,6 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
   });
 
   await t.test("vendor shipment tracking is stored, validated and visible to the customer", async () => {
-    await User.updateOne({ _id: vendor._id }, { $set: { verified: true, password: bcrypt.hashSync(password, 4) } });
     const vendorToken = (await (await post("/api/auth/login", { email: "maker@example.com", password })).json()).accessToken;
     assert.ok(vendorToken);
     const placed = await (await submit(checkout("Cash on delivery"))).json();
@@ -197,5 +197,32 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
     const after = await Order.findById(placed.order._id).lean();
     assert.equal(after.items[0].tracking.trackingNumber, "EE123", "tracking kept when later updates omit it");
     assert.deepEqual(after.items[0].statusHistory.map((entry) => entry.status), ["Shipped", "Delivered"]);
+  });
+
+  await t.test("a vendor can register and change a piece's state of origin", async () => {
+    const { accessToken: token } = await (await post("/api/auth/login", { email: vendor.email, password })).json();
+    const fields = { name: "Painted vase", description: "Hand-painted ceramic vase", category: "Blue Pottery", price: "500" };
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) form.set(key, value);
+    form.set("craftState", "Rajasthan");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aNd8AAAAASUVORK5CYII=", "base64");
+    form.set("images", new Blob([png], { type: "image/png" }), "vase.png");
+    const headers = { Authorization: `Bearer ${token}` };
+    const created = await httpFetch(origin + "/api/vendor/products", { method: "POST", headers, body: form });
+    assert.equal(created.status, 201);
+    const { product: listing } = await created.json();
+    const storefrontOrigin = async () => {
+      const { products } = await (await httpFetch(origin + "/api/products")).json();
+      return products.find((entry) => entry._id === listing._id).craftState;
+    };
+    assert.equal(await storefrontOrigin(), "Rajasthan");
+    for (const [patch, expected] of [[{}, "Rajasthan"], [{ craftState: "Gujarat" }, "Gujarat"], [{ craftState: "" }, ""]]) {
+      const updated = await httpFetch(origin + `/api/vendor/products/${listing._id}`, {
+        method: "PATCH", headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...fields, ...patch }),
+      });
+      assert.equal(updated.status, 200);
+      assert.equal(await storefrontOrigin(), expected);
+    }
   });
 });

@@ -263,7 +263,7 @@ export default function ProductDetail({
               <p>{product.story}</p>
               <div className="craft-note">
                 <span>Craft passport</span>
-                <strong>{product.city ? `Handmade in ${product.city}` : "Independent maker listing"}</strong>
+                <strong>{product.city || product.craftState ? `Handmade in ${product.city || product.craftState}` : "Independent maker listing"}</strong>
                 <small>Small-batch edition · maker details supplied with the listing</small>
               </div>
             </div>

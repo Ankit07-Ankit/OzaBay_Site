@@ -462,6 +462,17 @@ export default function App() {
     () => registeredProducts,
     [registeredProducts],
   );
+  const getStateCatalog = (state) => {
+    if (state.name === "Rajasthan") {
+      return {
+        vendorOnly: true,
+        products: registeredProducts.filter((product) => product.craftState?.trim().toLowerCase() === "rajasthan"),
+        loading: !registeredProductsLoaded,
+        error: registeredProductsError,
+      };
+    }
+    return { products: REGIONAL_CRAFT_PRODUCTS.filter((product) => product.state === state.name) };
+  };
   const listingsById = useMemo(
     () => new Map(catalogProducts.map((product) => [product.id, product])),
     [catalogProducts],
@@ -755,7 +766,6 @@ export default function App() {
       })
       .then((products) => {
         if (cancelled) return;
-        setRegisteredProductsLoaded(true);
         setRegisteredProducts(
           products.map((product) => {
             const priceValue = Math.round(
@@ -765,6 +775,7 @@ export default function App() {
               id: `vendor-${product._id}`,
               name: product.name,
               category: product.category,
+              craftState: product.craftState || "",
               priceValue,
               price: money(priceValue),
               image: apiUrl(product.images[0]),
@@ -781,6 +792,7 @@ export default function App() {
             };
           }),
         );
+        setRegisteredProductsLoaded(true);
       })
       .catch((error) => {
         if (!cancelled) setRegisteredProductsError(error.message);
@@ -1805,13 +1817,13 @@ export default function App() {
             return state ? (
               <Suspense fallback={<div className="catalog-loading">Loading craft edit…</div>}>
                 <StateCraftMarketplace
+                  key={state.code}
                   state={state}
-                  products={REGIONAL_CRAFT_PRODUCTS.filter(
-                    (p) => p.state === state.name,
-                  )}
+                  {...getStateCatalog(state)}
                   onBack={backToAtlas}
                   onProduct={(p) => setModal({ type: "product", product: p })}
                   onBrowse={browseRelatedListings}
+                  onAdd={(product) => { if (add(product)) setModal("cart"); }}
                   onToggleWish={toggleWish}
                   wish={wish}
                 />
@@ -2270,6 +2282,7 @@ export default function App() {
             </section>
 
             <RegionalCrafts
+              getStateCatalog={getStateCatalog}
               onRegion={openRegion}
               onProduct={(p) => setModal({ type: "product", product: p })}
             />
