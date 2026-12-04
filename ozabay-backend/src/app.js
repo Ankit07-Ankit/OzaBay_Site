@@ -16,8 +16,28 @@ import cookieParser from "cookie-parser";
 import { getVendorProductUploadDirectory } from "./middleware/vendor-product-upload.js";
 
 import { createStudioBrief, receiveStudioBrief } from "./controllers/studio-brief.controller.js";
+import connectDB from "./config/database.js";
+import Order from "./models/order.model.js";
 
 const app = express();
+let databaseInitialization;
+
+const initializeDatabase = async () => {
+  if (!databaseInitialization) {
+    databaseInitialization = (async () => {
+      await connectDB();
+      await Order.init();
+    })();
+  }
+
+  try {
+    await databaseInitialization;
+  } catch (error) {
+    databaseInitialization = undefined;
+    throw error;
+  }
+};
+
 const frontendOrigins = [
   "https://ozabay.com",
   "https://www.ozabay.com",
@@ -47,6 +67,18 @@ app.post(
 app.use(express.json());
 app.use(morgan("dev"));
 app.use(cookieParser());
+if (process.env.VERCEL === "1") {
+  app.use(async (req, res, next) => {
+    try {
+      await initializeDatabase();
+      next();
+    } catch (error) {
+      res.status(503).json({
+        message: "Database temporarily unavailable",
+      });
+    }
+  });
+}
 app.use(
   "/uploads/vendor-products",
   express.static(getVendorProductUploadDirectory(), {
