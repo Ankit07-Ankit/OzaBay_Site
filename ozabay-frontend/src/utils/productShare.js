@@ -11,7 +11,7 @@ export function productShareUrl(product, origin) {
 }
 
 export async function shareProduct(product, url, browser = navigator) {
-  const data = { title: product.name, url };
+  const data = { title: product.name, text: product.name, url };
   try {
     if (browser.share && (!browser.canShare || browser.canShare(data))) {
       await browser.share(data);

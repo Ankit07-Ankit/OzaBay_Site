@@ -17,7 +17,7 @@ test("native sharing receives the product title and link, and cancellation leave
   const shared = [];
   const browser = { share: async (data) => shared.push(data) };
   assert.equal(await shareProduct(bowl, url, browser), "shared");
-  assert.deepEqual(shared, [{ title: bowl.name, url }]);
+  assert.deepEqual(shared, [{ title: bowl.name, text: bowl.name, url }]);
   const copied = [];
   browser.clipboard = { writeText: async (text) => copied.push(text) };
   browser.share = async () => { throw new DOMException("Cancelled", "AbortError"); };
