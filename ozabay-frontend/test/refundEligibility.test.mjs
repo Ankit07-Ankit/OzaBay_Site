@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getRefundRequestWindow } from "../src/utils/refundEligibility.js";
+import { getRefundRequestWindow, nextRefundExpiry } from "../src/utils/refundEligibility.js";
 
 const deliveredAt = "2026-11-01T12:00:00.000Z";
 const deliveredTime = new Date(deliveredAt).getTime();
+
+test("the next expiry follows the earliest eligible item on screen", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const item = { refundsEnabled: true, fulfillmentStatus: "Delivered", deliveredAt };
+  const orders = [{ items: [{ ...item, refundsEnabled: false, deliveredAt: deliveredTime - day },
+    item, { ...item, deliveredAt: deliveredTime + day }] }];
+  assert.equal(nextRefundExpiry(orders, deliveredTime + day), deliveredTime + 7 * day);
+  assert.equal(nextRefundExpiry(orders, deliveredTime + 7 * day), deliveredTime + 8 * day);
+  assert.equal(nextRefundExpiry(orders, deliveredTime + 8 * day), Infinity);
+});
 
 test("refund requests require the product opt-in and delivery", () => {
   assert.deepEqual(

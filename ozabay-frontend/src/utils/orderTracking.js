@@ -2,7 +2,7 @@ export const ORDER_TRACKING_STAGES = [
   {
     status: "Received",
     title: "Order received",
-    description: "Order confirmed and payment verified",
+    description: "Your order has been confirmed",
   },
   {
     status: "Crafting",

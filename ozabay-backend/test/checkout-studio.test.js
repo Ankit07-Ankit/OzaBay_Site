@@ -148,6 +148,13 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
     body.items[0] = { productId: "1000", quantity: 1 };
     assert.equal((await submit(body)).status, 400);
   });
+  await t.test("customer history preserves cancellation on orders with an older item status", async () => {
+    const { order } = await (await submit(checkout("Cash on delivery"))).json();
+    await Order.updateOne({ _id: order._id }, { $set: { orderStatus: "Cancelled" } });
+    const response = await httpFetch(origin + "/api/orders/mine", { headers: { Authorization: `Bearer ${accessToken}` } });
+    const { orders } = await response.json();
+    assert.equal(orders.find((entry) => entry._id === order._id).orderStatus, "Cancelled");
+  });
   await t.test("refund eligibility is snapshotted onto each order item", async () => {
     const defaultOrder = await (await submit(checkout("Cash on delivery"))).json();
     assert.equal(defaultOrder.order.items[0].refundsEnabled, false);
@@ -165,6 +172,42 @@ test("marketplace checkout and design briefs", { skip: !hasMongo && "requires a 
     assert.equal(savedOrder(defaultOrder.order._id).items[0].refundsEnabled, false);
     assert.equal(savedOrder(optedInOrder.order._id).items[0].refundsEnabled, true);
   });
+  await t.test("refund requests in mixed orders require opt-in and expire seven days after delivery", async () => {
+    const eligible = await VendorProduct.create({ vendorId: vendor._id, name: "Refundable cup", category: "Ceramics",
+      price: 100, description: "Handmade test cup", images: ["/cup.jpg"], refundsEnabled: true });
+    const body = checkout("Cash on delivery");
+    body.items.push({ productId: `vendor-${eligible._id}`, quantity: 1 });
+    const { order } = await (await submit(body)).json();
+    const refund = (id) => post(`/api/orders/${order._id}/items/${id}/return`, { reason: "Damaged on arrival" }, accessToken);
+    const { accessToken: token } = await (await post("/api/auth/login", { email: vendor.email, password })).json();
+    const patch = (path, data) => httpFetch(origin + `/api/vendor/orders/${order._id}${path}`, {
+      method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+    assert.equal((await refund(eligible._id)).status, 409);
+    const delivered = await patch("/status", { status: "Delivered" });
+    assert.equal(delivered.status, 200);
+    const deliveredItems = (await delivered.json()).order.items;
+    for (const item of deliveredItems) {
+      assert.ok(item.deliveredAt);
+      assert.deepEqual(item.statusHistory.at(-1), { status: "Delivered", at: item.deliveredAt });
+    }
+    assert.equal((await refund(product._id)).status, 409);
+
+    const setDeliveryTime = (at) => Order.updateOne({ _id: order._id, "items.productId": eligible._id },
+      { $set: { "items.$.deliveredAt": new Date(at) } });
+    const day = 24 * 60 * 60 * 1000;
+    await setDeliveryTime(Date.now() - 7 * day);
+    assert.equal((await refund(eligible._id)).status, 409);
+    await setDeliveryTime(Date.now() - 6 * day);
+    assert.equal((await refund(eligible._id)).status, 200);
+    assert.equal((await refund(eligible._id)).status, 409);
+    assert.equal((await patch(`/items/${eligible._id}/cash-on-delivery`, {})).status, 200);
+    await setDeliveryTime(Date.now() - 8 * day);
+    const approved = await patch(`/items/${eligible._id}/return`, { status: "approved" });
+    assert.equal(approved.status, 200);
+    assert.equal((await approved.json()).order.paymentDetails.refundStatus, "pending");
+  });
+
   await t.test("customers can flag declined refund requests for admin review", async () => {
     const buyer = await User.findOne({ email: customer.email });
     const declinedOrder = await Order.create({

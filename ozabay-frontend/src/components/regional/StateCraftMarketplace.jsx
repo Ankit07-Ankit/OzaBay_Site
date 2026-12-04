@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ProductShare from "../product/ProductShare.jsx";
 
 export default function StateCraftMarketplace({
   state, products, vendorOnly, loading, error, onBack, onProduct, onBrowse, onAdd, onToggleWish, wish,
@@ -44,6 +45,7 @@ export default function StateCraftMarketplace({
                 <button className="state-market-name" onClick={() => onProduct(product)}>{title}</button>
                 <div>
                   {vendorOnly && <strong>{product.price}</strong>}
+                  <ProductShare product={product} />
                   <button className="state-market-wish" aria-pressed={saved} aria-label={`Save ${title}`}
                     onClick={() => onToggleWish(product)}>{saved ? "♥" : "♡"}</button>
                 </div>

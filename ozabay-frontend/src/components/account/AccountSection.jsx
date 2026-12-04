@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { money } from "../../utils/formatCurrency.js";
-import { getRefundRequestWindow } from "../../utils/refundEligibility.js";
+import { canRequestItemRefund, getRefundRequestWindow, nextRefundExpiry } from "../../utils/refundEligibility.js";
+import { customerOrderFilters, customerOrderSorts, filterCustomerOrders, sortCustomerOrders } from "../../utils/customerOrderFilters.js";
+import { formatOrderSummary } from "../../utils/customerOrder.js";
+import { getOrderItemTrackingStatus, getOrderTrackingStageIndex, ORDER_TRACKING_STAGES } from "../../utils/orderTracking.js";
+import OrderLoadNotice from "./OrderLoadNotice.jsx";
+import ProductShare from "../product/ProductShare.jsx";
 import "./AccountSection.css";
 
 function passwordScore(value) {
@@ -23,23 +28,20 @@ const customerTabs = [
   "Support",
 ];
 const vendorTabs = ["Profile", "My Products", "Support"];
-const orderTrackingStages = [
-  "In progress",
-  "Crafting",
-  "Shipped",
-  "Out for delivery",
-  "Delivered",
-];
-
-const trackingStageDesc = {
-  "In progress": "Order confirmed & payment verified",
-  Crafting: "Artisan is handcrafting your piece",
-  Shipped: "Handed over to courier",
-  "Out for delivery": "On its way to your door",
-  Delivered: "Delivered — enjoy your craft!",
-};
 const customerOrderStatus = (status) =>
   status === "Received" ? "In progress" : status;
+
+function downloadOrderSummary(order) {
+  const file = new Blob([formatOrderSummary(order)], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `OzaBay-order-${order.id}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const emptyLocation = (name = "") => ({
   building: "",
@@ -65,6 +67,7 @@ const locationToForm = (savedLocation, name = "") => ({
 
 export default function AccountSection({
   account,
+  initialTab = "Profile",
   favorites = [],
   bag = [],
   bagTotal = 0,
@@ -84,9 +87,11 @@ export default function AccountSection({
   onAddToBag,
   onReorder,
   onBuyNow,
+  onStartShopping,
   onOpenVendorPanel,
   onLogout,
   orders = [],
+  ordersLoadState = "ready",
   onRefreshOrders,
   onCancelOrder,
   onRequestOrderItemCancellation,
@@ -99,7 +104,22 @@ export default function AccountSection({
 }) {
   // Vendors do not shop — favorites, bag and delivery are hidden from their panel.
   const tabs = isVendor ? vendorTabs : customerTabs;
-  const [activeTab, setActiveTab] = useState("Profile");
+  const [activeTab, setActiveTab] = useState(() => tabs.includes(initialTab) ? initialTab : "Profile");
+  const [orderQuery, setOrderQuery] = useState("");
+  const [orderFilter, setOrderFilter] = useState("All orders");
+  const [orderSort, setOrderSort] = useState("Newest first");
+  const filteringOrders = Boolean(orderQuery.trim()) || orderFilter !== "All orders";
+  const visibleOrders = activeTab === "Orders" ? sortCustomerOrders(
+    filteringOrders ? filterCustomerOrders(orders, orderQuery, orderFilter) : orders,
+    orderSort,
+  ) : [];
+  const [, refreshRefundWindow] = useState(0);
+  const nextExpiry = activeTab === "Orders" ? nextRefundExpiry(orders) : Infinity;
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    const timer = window.setTimeout(() => refreshRefundWindow((tick) => tick + 1), Math.max(0, nextExpiry - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [nextExpiry]);
   const [reorderNotice, setReorderNotice] = useState(null);
   const [profile, setProfile] = useState({
     name: account.name || "",
@@ -223,6 +243,10 @@ export default function AccountSection({
   };
 
   const submitReturn = async (order, item) => {
+    if (!canRequestItemRefund(item)) {
+      setReturnFormKey("");
+      return;
+    }
     const itemKey = `${order.id}:${item.productId}`;
     const finalReason =
       returnReason === "Something else"
@@ -959,7 +983,7 @@ export default function AccountSection({
                   {savedLocations.length}
                 </em>
               )}
-              {tab === "Orders" && (
+              {tab === "Orders" && (ordersLoadState === "ready" || orders.length > 0) && (
                 <em className="account-section__tab-count">{orders.length}</em>
               )}
               {tab === "Support" && (
@@ -1238,6 +1262,7 @@ export default function AccountSection({
                       <small>{product.regional ? "Regional craft edit" : money(product.priceValue)}</small>
                     </div>
                     <div className="account-section__item-actions">
+                      <ProductShare product={product} />
                       <button type="button" onClick={() => onAddToBag(product)}>
                         {product.regional ? "Browse maker listings" : "Add to bag"}
                       </button>
@@ -1974,11 +1999,14 @@ export default function AccountSection({
                   Your <em>orders.</em>
                 </h3>
               </div>
-              <span>
-                {orders.length} {orders.length === 1 ? "order" : "orders"}
-              </span>
+              {(ordersLoadState === "ready" || orders.length > 0) && (
+                <span role="status">
+                  {filteringOrders ? `${visibleOrders.length} of ` : ""}{orders.length} {orders.length === 1 ? "order" : "orders"}
+                </span>
+              )}
             </div>
-            {orders.length === 0 ? (
+            <OrderLoadNotice state={ordersLoadState} hasOrders={orders.length > 0} onRetry={onRefreshOrders} />
+            {orders.length === 0 && ordersLoadState === "ready" && (
               <div className="account-section__empty">
                 <span
                   className="account-section__empty-icon"
@@ -1990,13 +2018,39 @@ export default function AccountSection({
                 <button
                   type="button"
                   className="hero-action account-section__saved-card-button"
-                  onClick={() => onBuyNow?.()}
+                  onClick={onStartShopping}
                 >
                   Start shopping ↗
                 </button>
               </div>
-            ) : (
+            )}
+            {orders.length > 0 && (
               <div className="account-section__order-list">
+                <div className="account-section__order-filters">
+                  <label>
+                    Search orders
+                    <input type="search" placeholder="Product, order ID or tracking number"
+                      value={orderQuery} onChange={(event) => setOrderQuery(event.target.value)} />
+                  </label>
+                  <label>
+                    Filter orders
+                    <select value={orderFilter} onChange={(event) => setOrderFilter(event.target.value)}>
+                      {customerOrderFilters.map((filter) => <option key={filter}>{filter}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Sort orders
+                    <select value={orderSort} onChange={(event) => setOrderSort(event.target.value)}>
+                      {customerOrderSorts.map((sort) => <option key={sort}>{sort}</option>)}
+                    </select>
+                  </label>
+                  {filteringOrders && (
+                    <button type="button" className="text-link" onClick={() => {
+                      setOrderQuery("");
+                      setOrderFilter("All orders");
+                    }}>Clear filters</button>
+                  )}
+                </div>
                 {cancelOrderError && (
                   <p
                     className="account-section__order-message account-section__order-message--error"
@@ -2010,7 +2064,10 @@ export default function AccountSection({
                     {cancelOrderNotice}
                   </p>
                 )}
-                {orders.map((order) => {
+                {visibleOrders.length === 0 && (
+                  <div className="account-section__empty"><p>No orders match your search and filters.</p></div>
+                )}
+                {visibleOrders.map((order) => {
                   const displayStatus = customerOrderStatus(order.status);
                   return (
                     <article
@@ -2036,11 +2093,10 @@ export default function AccountSection({
                       <div className="account-section__order-items">
                         {order.items.map((item, index) => {
                           const itemKey = `${order.id}:${item.productId}`;
-                          const {
-                            eligible: isReturnEligible,
-                            expired: isRefundWindowExpired,
-                          } = getRefundRequestWindow(item);
-                          const isReturnFormOpen = returnFormKey === itemKey;
+                          const itemStatus = getOrderItemTrackingStatus(order, item);
+                          const { expired: isRefundWindowExpired } = getRefundRequestWindow(item);
+                          const canRequestRefund = itemStatus === "Delivered" && onRequestOrderItemReturn && canRequestItemRefund(item);
+                          const isReturnFormOpen = canRequestRefund && returnFormKey === itemKey;
                           const isCancellationFormOpen = cancellationFormKey === itemKey;
                           const isReturningThis = returningItemId === itemKey;
                           const canSubmitReturn =
@@ -2094,13 +2150,9 @@ export default function AccountSection({
                               <div className="account-section__order-item">
                                 <span>
                                   {item.name}
-                                  {item.fulfillmentStatus && (
-                                    <small className="account-section__order-item-status">
-                                      {customerOrderStatus(
-                                        item.fulfillmentStatus,
-                                      )}
-                                    </small>
-                                  )}
+                                  <small className="account-section__order-item-status">
+                                    {customerOrderStatus(itemStatus)}
+                                  </small>
                                   {(item.tracking?.carrier || item.tracking?.trackingNumber) && (
                                     <small className="account-section__order-item-status account-section__tracking">
                                       {item.tracking.carrier}
@@ -2157,7 +2209,7 @@ export default function AccountSection({
                                 </span>
                                 <span>×{item.qty}</span>
                                 <span>{money(item.priceValue * item.qty)}</span>
-                                {item.fulfillmentStatus === "Out for delivery"
+                                {itemStatus === "Out for delivery"
                                   && item.cancellationRequest?.status !== "requested"
                                   && item.cancellationRequest?.status !== "approved"
                                   && onRequestOrderItemCancellation && (
@@ -2177,12 +2229,7 @@ export default function AccountSection({
                                           : "Request cancellation"}
                                     </button>
                                   )}
-                                {item.fulfillmentStatus === "Delivered" &&
-                                  item.returnRequest?.status !== "requested" &&
-                                  item.returnRequest?.status !== "approved" &&
-                                  !item.returnRequest?.adminReviewRequestedAt &&
-                                  onRequestOrderItemReturn &&
-                                  isReturnEligible && (
+                                {canRequestRefund && (
                                     <button
                                       type="button"
                                       className={`account-section__return-button ${isReturnFormOpen ? "is-open" : ""}`}
@@ -2200,15 +2247,6 @@ export default function AccountSection({
                                             ? "↩ Request refund again"
                                             : "↩ Request refund"}
                                     </button>
-                                  )}
-                                {item.fulfillmentStatus === "Delivered" &&
-                                  item.refundsEnabled !== true &&
-                                  !["requested", "approved"].includes(
-                                    item.returnRequest?.status,
-                                  ) && (
-                                    <small className="account-section__return-expired">
-                                      Refund requests are not available for this item.
-                                    </small>
                                   )}
                                 {item.fulfillmentStatus === "Delivered" &&
                                   item.returnRequest?.status === "rejected" &&
@@ -2589,15 +2627,9 @@ export default function AccountSection({
                                     </button>
                                   </div>
 
-                                  <div className="account-section__return-panel-footer">
-                                    <span>🔒 7-day return guarantee</span>
-                                    <span>·</span>
-                                    <span>Artisan direct resolution</span>
-                                    <span>·</span>
-                                    <span>
-                                      Refund to original payment method
-                                    </span>
-                                  </div>
+                                  <p className="account-section__return-panel-footer">
+                                    The maker reviews your request. OzaBay support arranges the refund for approved, paid items.
+                                  </p>
                                 </div>
                               )}
                             </div>
@@ -2609,12 +2641,10 @@ export default function AccountSection({
                         <strong>{money(order.total)}</strong>
                       </div>
                       <div className="account-section__order-customer">
-                        <span>{order.customer.name}</span>
-                        <span>{order.customer.address}</span>
-                        <span>{order.customer.city}</span>
-                        <span>
-                          {order.customer.phone} · {order.customer.email}
-                        </span>
+                        <span>{order.customer?.name}</span>
+                        <span>{order.customer?.address}</span>
+                        <span>{order.customer?.city}</span>
+                        <span>{[order.customer?.phone, order.customer?.email].filter(Boolean).join(" · ")}</span>
                         <span>
                           {order.paymentMethod} · {order.paymentStatus}
                         </span>
@@ -2626,6 +2656,13 @@ export default function AccountSection({
                         )}
                       </div>
                       <div className="account-section__order-actions">
+                        <button
+                          type="button"
+                          className="account-section__track-order"
+                          onClick={() => downloadOrderSummary(order)}
+                        >
+                          Download summary
+                        </button>
                         <button
                           type="button"
                           className="account-section__track-order"
@@ -2773,6 +2810,7 @@ export default function AccountSection({
                             <button
                               type="button"
                               className="account-section__track-refresh"
+                              disabled={ordersLoadState === "loading"}
                               onClick={() => onRefreshOrders?.()}
                             >
                               <span aria-hidden="true">↻</span> Refresh status
@@ -2780,14 +2818,8 @@ export default function AccountSection({
                           </div>
 
                           {(order.items || []).map((item, index) => {
-                            const status = customerOrderStatus(
-                              item.fulfillmentStatus ||
-                                (order.status === "Delivered"
-                                  ? "Delivered"
-                                  : order.status),
-                            );
-                            const currentStage =
-                              orderTrackingStages.indexOf(status);
+                            const status = getOrderItemTrackingStatus(order, item);
+                            const currentStage = getOrderTrackingStageIndex(status);
                             return (
                               <div
                                 className="account-section__tracking-item"
@@ -2799,19 +2831,19 @@ export default function AccountSection({
                                     <small>Quantity: {item.qty}</small>
                                   </div>
                                   <span
-                                    className={`account-section__tracking-badge ${currentStage === orderTrackingStages.length - 1 ? "is-done" : currentStage >= 0 ? "is-live" : "is-special"}`}
+                                    className={`account-section__tracking-badge ${currentStage === ORDER_TRACKING_STAGES.length - 1 ? "is-done" : currentStage >= 0 ? "is-live" : "is-special"}`}
                                   >
-                                    {status}
+                                    {customerOrderStatus(status)}
                                   </span>
                                 </div>
 
-                                {orderTrackingStages.includes(status) ? (
+                                {currentStage >= 0 ? (
                                   <div
                                     className="account-section__tracking-timeline"
                                     role="list"
                                     aria-label={`${item.name} progress`}
                                   >
-                                    {orderTrackingStages.map(
+                                    {ORDER_TRACKING_STAGES.map(
                                       (stage, stageIndex) => {
                                         const done = stageIndex <= currentStage;
                                         const active =
@@ -2819,19 +2851,16 @@ export default function AccountSection({
                                         const stageUpdate = (
                                           item.statusHistory || []
                                         ).find(
-                                          (entry) =>
-                                            customerOrderStatus(
-                                              entry.status,
-                                            ) === stage,
+                                          (entry) => entry.status === stage.status,
                                         );
                                         const stageTimestamp =
                                           stageUpdate?.at ||
                                           (stageIndex === 0
                                             ? order.createdAt
-                                            : null);
+                                            : stage.status === "Delivered" ? item.deliveredAt : null);
                                         return (
                                           <div
-                                            key={stage}
+                                            key={stage.status}
                                             className={`account-section__tracking-node ${done ? "is-done" : ""} ${active ? "is-active" : ""}`}
                                             role="listitem"
                                             aria-current={active ? "step" : undefined}
@@ -2849,7 +2878,7 @@ export default function AccountSection({
                                                 )}
                                               </div>
                                               {stageIndex <
-                                                orderTrackingStages.length -
+                                                ORDER_TRACKING_STAGES.length -
                                                   1 && (
                                                 <div
                                                   className={`account-section__tracking-node-line ${stageIndex < currentStage ? "is-done" : ""}`}
@@ -2858,14 +2887,14 @@ export default function AccountSection({
                                             </div>
                                             <div className="account-section__tracking-node-copy">
                                               <div>
-                                                <b>{stage}</b>
+                                                <b>{customerOrderStatus(stage.status)}</b>
                                                 {active && (
                                                   <span className="account-section__tracking-node-state">
                                                     Current
                                                   </span>
                                                 )}
                                                 <small>
-                                                  {trackingStageDesc[stage]}
+                                                  {stage.description}
                                                 </small>
                                                 {stageTimestamp && (
                                                   <time className="account-section__tracking-node-time">

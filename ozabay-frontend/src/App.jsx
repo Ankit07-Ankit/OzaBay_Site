@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import Navbar from "./components/Navbar/Navbar.jsx";
 import Hero from "./components/Hero/Hero.jsx";
+import OrderLoadNotice from "./components/account/OrderLoadNotice.jsx";
+import ProductShare from "./components/product/ProductShare.jsx";
 import Reveal from "./components/shared/Reveal.jsx";
 import TiltCard from "./components/shared/TiltCard.jsx";
 import CustomDesignUpload, { referenceAccept, referenceError, useReferencePreview } from "./components/custom/CustomDesignUpload.jsx";
@@ -16,6 +18,7 @@ import { REGIONAL_CRAFT_PRODUCTS } from "./data/regionalCraftProducts.js";
 import { ARTISANS, CUSTOM_PRICES, MAKER_STORIES, PRICE_BANDS } from "./data/siteContent.js";
 import { money } from "./utils/formatCurrency.js";
 import useCheckout from "./hooks/useCheckout.js";
+import { toCustomerOrder } from "./utils/customerOrder.js";
 import { checkoutFor, normalizeAccount, readAccount } from "./utils/customerSession.js";
 import {
   fetchUserProducts, getCachedSavedProducts, guestSavedProductsStorageKey, mergeSavedProducts,
@@ -27,6 +30,7 @@ import {
   ORDER_TRACKING_STAGES,
 } from "./utils/orderTracking.js";
 import { apiUrl } from "./utils/api.js";
+import { productShareKey } from "./utils/productShare.js";
 import { ADMIN_DASHBOARD_PATH, ADMIN_TOKEN_KEY } from "./utils/routes.js";
 import LazyVideo from "./components/shared/LazyVideo.jsx";
 import "./index.css";
@@ -57,9 +61,13 @@ const emptyBriefCustomer = {
 const regionalProductsById = new Map(
   REGIONAL_CRAFT_PRODUCTS.map((product) => [String(product.id), product]),
 );
+const regionalProductsByShareKey = new Map(
+  REGIONAL_CRAFT_PRODUCTS.map((product) => [productShareKey(product), product]),
+);
 const isRegional = (product) => product.regional || regionalProductsById.has(String(product.id));
 
 const tokenRefreshes = new Map();
+const emptyOrders = [];
 
 const normalizeSearchText = (value) =>
   String(value ?? "")
@@ -322,6 +330,7 @@ function SupportModal({ onClose, onGoToOrders }) {
 
 export default function App() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [cart, setCart] = useState(() => {
     return getCachedSavedProducts("cart");
@@ -342,7 +351,7 @@ export default function App() {
   const [minStars, setMinStars] = useState(0);
   const [query, setQuery] = useState("");
   const [priceBand, setPriceBand] = useState(null);
-  const [modal, setModal] = useState(null);
+  const [localModal, setLocalModal] = useState(null);
   const [movedRegionalItems, setMovedRegionalItems] = useState(false);
   const [leaving, setLeaving] = useState([]);
   const [page, setPage] = useState(1);
@@ -396,17 +405,14 @@ export default function App() {
   const [cartOwner, setCartOwner] = useState(undefined);
   const savedProductsLoadedRef = useRef(false);
   const pendingCheckoutAuth = useRef(false);
-  const [orders, setOrders] = useState(() => {
-    try {
-      const key = account?.id
-        ? `ozabay-orders-${account.id}`
-        : "ozabay-guest-orders";
-      return JSON.parse(localStorage.getItem(key) || "[]");
-    } catch {
-      return [];
-    }
-  });
+  const customerId = account?.accountType === "user" ? account.id : null;
+  const [ordersOwner, setOrdersOwner] = useState(null);
+  const [customerOrders, setOrders] = useState(emptyOrders);
+  const [ordersRequestState, setOrdersRequestState] = useState("loading");
+  const orders = customerId && ordersOwner === customerId ? customerOrders : emptyOrders;
+  const ordersLoadState = ordersOwner === customerId ? ordersRequestState : "loading";
   const customerOrdersRefreshRef = useRef(null);
+  const refreshCustomerOrders = () => customerOrdersRefreshRef.current?.();
   const [tracking, setTracking] = useState("");
   const [reviewProduct, setReviewProduct] = useState(null);
   const [reviewLoginRequired, setReviewLoginRequired] = useState(false);
@@ -477,6 +483,23 @@ export default function App() {
     () => new Map(catalogProducts.map((product) => [product.id, product])),
     [catalogProducts],
   );
+  const linkedProductId = location.pathname === "/" && !vendorRoute
+    ? new URLSearchParams(location.search).get("product")
+    : null;
+  const modal = useMemo(() => {
+    if (!linkedProductId) return localModal;
+    const product = listingsById.get(linkedProductId) || regionalProductsByShareKey.get(linkedProductId);
+    return product ? { type: "product", product } : { type: "product-link" };
+  }, [linkedProductId, listingsById, localModal]);
+  const isAccountModal = modal === "account" || modal?.type === "account";
+  const setModal = (next) => {
+    if (linkedProductId) {
+      const params = new URLSearchParams(location.search);
+      params.delete("product");
+      navigate({ pathname: "/", search: params.toString(), hash: location.hash }, { replace: true });
+    }
+    setLocalModal(next);
+  };
   const recentProducts = recentlyViewed.map((id) =>
     regionalProductsById.get(id) || listingsById.get(id),
   ).filter(Boolean);
@@ -1135,55 +1158,43 @@ export default function App() {
   }, [account?.id, account?.accountType]);
 
   useEffect(() => {
-    if (account?.accountType !== "user") {
-      setOrders([]);
-      return;
+    setOrdersOwner(customerId);
+    let cachedOrders;
+    if (customerId) {
+      try {
+        cachedOrders = JSON.parse(localStorage.getItem(`ozabay-orders-${customerId}`));
+      } catch { /* The server can still supply the order history. */ }
     }
+    setOrders(Array.isArray(cachedOrders) ? cachedOrders.filter(
+      (order) => order?.id && typeof order.status === "string" && Array.isArray(order.items)
+        && order.items.every((item) => item && typeof item.name === "string"),
+    ) : emptyOrders);
+    if (!customerId) return;
 
     let cancelled = false;
     let latestRequest = 0;
+    let pending = false;
     const loadOrders = ({ silent = false } = {}) => {
+      if (pending && silent) return;
       const requestNumber = ++latestRequest;
+      pending = true;
+      if (!silent) setOrdersRequestState("loading");
       requestAuthenticatedApi("/orders/mine", { cache: "no-store" })
         .then(({ orders: savedOrders }) => {
           if (cancelled || requestNumber !== latestRequest) return;
-          setOrders(
-            (savedOrders || []).map((order) => ({
-              id: order._id,
-              createdAt: order.createdAt,
-              updatedAt: order.updatedAt,
-              items: order.items.map((item) => ({
-                name: item.name,
-                productId: item.productId,
-                qty: item.quantity,
-                priceValue: item.unitPrice,
-                fulfillmentStatus: item.fulfillmentStatus,
-                deliveredAt: item.deliveredAt,
-                refundsEnabled: item.refundsEnabled === true,
-                cashOnDelivery: item.cashOnDelivery,
-                tracking: item.tracking,
-                statusHistory: item.statusHistory,
-                cancellationRequest: item.cancellationRequest,
-                returnRequest: item.returnRequest,
-              })),
-              total: order.total,
-              customer: order.customer,
-              status: order.orderStatus,
-              paymentMethod: order.paymentMethod,
-              paymentStatus: order.paymentStatus,
-              paymentDetails: order.paymentDetails,
-              cancelledAt: order.cancelledAt,
-            })),
-          );
+          if (!Array.isArray(savedOrders)) throw new Error("Missing order history");
+          setOrders(savedOrders.map(toCustomerOrder));
+          setOrdersRequestState("ready");
         })
-        .catch((error) => {
-          if (!cancelled && requestNumber === latestRequest && !silent) {
-            console.error("Unable to load customer orders:", error);
-          }
+        .catch(() => {
+          if (!cancelled && requestNumber === latestRequest) setOrdersRequestState("error");
+        })
+        .finally(() => {
+          if (requestNumber === latestRequest) pending = false;
         });
     };
 
-    customerOrdersRefreshRef.current = () => loadOrders({ silent: true });
+    customerOrdersRefreshRef.current = loadOrders;
     loadOrders();
     const interval = window.setInterval(
       () => {
@@ -1204,7 +1215,7 @@ export default function App() {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [account?.id, account?.accountType]);
+  }, [customerId]);
 
   useEffect(() => {
     if (modal === "tracking" && account?.accountType === "user") {
@@ -1306,6 +1317,9 @@ export default function App() {
   const trackedOrder =
     orders.find((order) => order.id === tracking) ||
     (placedOrder?.id === tracking ? placedOrder : null);
+  const orderLoadNotice = customerId && ordersLoadState !== "ready" ? (
+    <OrderLoadNotice state={ordersLoadState} hasOrders={orders.length > 0} onRetry={refreshCustomerOrders} />
+  ) : null;
 
   const applyCoupon = async () => {
     const code = couponCode.trim();
@@ -1383,143 +1397,25 @@ export default function App() {
       active = false;
     };
   }, [account?.accountType]);
-  const cancelCustomerOrder = async (orderId) => {
-    const result = await requestAuthenticatedApi(
-      `/orders/${encodeURIComponent(orderId)}/cancel`,
-      { method: "POST" },
-    );
-    const savedOrder = result.order;
-    const order = {
-      id: savedOrder._id,
-      createdAt: savedOrder.createdAt,
-      updatedAt: savedOrder.updatedAt,
-      items: savedOrder.items.map((item) => ({
-        name: item.name,
-        productId: item.productId,
-        qty: item.quantity,
-        priceValue: item.unitPrice,
-        fulfillmentStatus: item.fulfillmentStatus,
-        deliveredAt: item.deliveredAt,
-        refundsEnabled: item.refundsEnabled === true,
-        cashOnDelivery: item.cashOnDelivery,
-        tracking: item.tracking,
-        statusHistory: item.statusHistory,
-        cancellationRequest: item.cancellationRequest,
-        returnRequest: item.returnRequest,
-      })),
-      total: savedOrder.total,
-      customer: savedOrder.customer,
-      status: savedOrder.orderStatus,
-      paymentMethod: savedOrder.paymentMethod,
-      paymentStatus: savedOrder.paymentStatus,
-      paymentDetails: savedOrder.paymentDetails,
-      cancelledAt: savedOrder.cancelledAt,
-    };
+  const updateCustomerOrder = async (path, payload) => {
+    const result = await requestAuthenticatedApi(path, {
+      method: "POST",
+      ...(payload && { body: JSON.stringify(payload) }),
+    });
+    const order = toCustomerOrder(result.order);
     setOrders((current) =>
-      current.map((existing) => (existing.id === order.id ? order : existing)),
+      current.map((existing) => existing.id === order.id ? order : existing),
     );
     return result;
   };
-  const requestOrderItemCancellation = async (
-    orderId,
-    productId,
-    reason = "",
-  ) => {
-    const result = await requestAuthenticatedApi(
-      `/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(productId)}/cancel-request`,
-      { method: "POST", body: JSON.stringify({ reason }) },
-    );
-    const savedOrder = result.order;
-    const order = {
-      id: savedOrder._id,
-      createdAt: savedOrder.createdAt,
-      updatedAt: savedOrder.updatedAt,
-      items: savedOrder.items.map((item) => ({
-        name: item.name,
-        productId: item.productId,
-        qty: item.quantity,
-        priceValue: item.unitPrice,
-        fulfillmentStatus: item.fulfillmentStatus,
-        deliveredAt: item.deliveredAt,
-        refundsEnabled: item.refundsEnabled === true,
-        cashOnDelivery: item.cashOnDelivery,
-        tracking: item.tracking,
-        statusHistory: item.statusHistory,
-        cancellationRequest: item.cancellationRequest,
-        returnRequest: item.returnRequest,
-      })),
-      total: savedOrder.total,
-      customer: savedOrder.customer,
-      status: savedOrder.orderStatus,
-      paymentMethod: savedOrder.paymentMethod,
-      paymentStatus: savedOrder.paymentStatus,
-      paymentDetails: savedOrder.paymentDetails,
-      cancelledAt: savedOrder.cancelledAt,
-    };
-    setOrders((current) =>
-      current.map((existing) => (existing.id === order.id ? order : existing)),
-    );
-    return result;
-  };
-  const requestOrderItemReturn = async (orderId, productId, reason = "") => {
-    const result = await requestAuthenticatedApi(
-      `/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(productId)}/return`,
-      { method: "POST", body: JSON.stringify({ reason }) },
-    );
-    const savedOrder = result.order;
-    const order = {
-      id: savedOrder._id,
-      createdAt: savedOrder.createdAt,
-      updatedAt: savedOrder.updatedAt,
-      items: savedOrder.items.map((item) => ({
-        name: item.name,
-        productId: item.productId,
-        qty: item.quantity,
-        priceValue: item.unitPrice,
-        fulfillmentStatus: item.fulfillmentStatus,
-        deliveredAt: item.deliveredAt,
-        refundsEnabled: item.refundsEnabled === true,
-        cashOnDelivery: item.cashOnDelivery,
-        tracking: item.tracking,
-        statusHistory: item.statusHistory,
-        cancellationRequest: item.cancellationRequest,
-        returnRequest: item.returnRequest,
-      })),
-      total: savedOrder.total,
-      customer: savedOrder.customer,
-      status: savedOrder.orderStatus,
-      paymentMethod: savedOrder.paymentMethod,
-      paymentStatus: savedOrder.paymentStatus,
-      paymentDetails: savedOrder.paymentDetails,
-      cancelledAt: savedOrder.cancelledAt,
-    };
-    setOrders((current) =>
-      current.map((existing) => (existing.id === order.id ? order : existing)),
-    );
-    return result;
-  };
-  const requestOrderItemRefundAdminReview = async (orderId, productId) => {
-    const result = await requestAuthenticatedApi(
-      `/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(productId)}/refund-review`,
-      { method: "POST" },
-    );
-    const savedItem = result.order.items.find(
-      (item) => String(item.productId) === String(productId),
-    );
-    setOrders((current) =>
-      current.map((order) => order.id !== orderId
-        ? order
-        : {
-            ...order,
-            items: order.items.map((item) =>
-              String(item.productId) === String(productId)
-                ? { ...item, returnRequest: savedItem.returnRequest }
-                : item,
-            ),
-          }),
-    );
-    return result;
-  };
+  const cancelCustomerOrder = (orderId) =>
+    updateCustomerOrder(`/orders/${encodeURIComponent(orderId)}/cancel`);
+  const requestOrderItemCancellation = (orderId, productId, reason = "") =>
+    updateCustomerOrder(`/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(productId)}/cancel-request`, { reason });
+  const requestOrderItemReturn = (orderId, productId, reason = "") =>
+    updateCustomerOrder(`/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(productId)}/return`, { reason });
+  const requestOrderItemRefundAdminReview = (orderId, productId) =>
+    updateCustomerOrder(`/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(productId)}/refund-review`);
   const listSupportMessages = ({ markRead = false } = {}) =>
     requestAuthenticatedApi(`/support${markRead ? "?markRead=true" : ""}`);
   const getSupportUnreadCount = () =>
@@ -2236,14 +2132,17 @@ export default function App() {
                             </div>
                             <strong>{product.price}</strong>
                           </div>
-                          <button
-                            className="product-add"
-                            onClick={() => {
-                              if (add(product)) setModal("cart");
-                            }}
-                          >
-                            Add to bag <span>↗</span>
-                          </button>
+                          <div className="product-card__actions">
+                            <button
+                              className="product-add"
+                              onClick={() => {
+                                if (add(product)) setModal("cart");
+                              }}
+                            >
+                              Add to bag <span>↗</span>
+                            </button>
+                            <ProductShare product={product} />
+                          </div>
                         </TiltCard>
                       </Reveal>
                     ))}
@@ -2498,7 +2397,7 @@ export default function App() {
                       disabled={!orders.length}
                     >
                       <option value="">
-                        {orders.length ? "Select an order" : "No orders available"}
+                        {orders.length || orderLoadNotice ? "Select an order" : "No orders available"}
                       </option>
                       {orders.map((order) => (
                         <option key={order.id} value={order.id}>
@@ -2512,6 +2411,7 @@ export default function App() {
                   </form>
                 </div>
                 <div className="track-status-preview" aria-live="polite">
+                  {orderLoadNotice}
                   {trackedOrder ? (
                     <>
                       <span>Current order status</span>
@@ -2524,7 +2424,7 @@ export default function App() {
                           : "Order details are not available."}
                       </small>
                     </>
-                  ) : (
+                  ) : !orderLoadNotice && (
                     <p>
                       {account?.accountType === "user"
                         ? "Your orders will appear here once they are available."
@@ -2796,6 +2696,22 @@ export default function App() {
           }}
         >
           <div className={`modal ${modal?.type === "3d" ? "modal--3d" : ""}`}>
+            {modal?.type === "product-link" && (
+              <>
+                <button className="modal-close" aria-label="Close product details" onClick={() => setModal(null)}>×</button>
+                {registeredProductsError ? (
+                  <>
+                    <h2>Couldn’t load this product.</h2>
+                    <button className="hero-action" onClick={() => window.location.reload()}>Try again</button>
+                  </>
+                ) : registeredProductsLoaded ? (
+                  <>
+                    <h2>This product is unavailable.</h2>
+                    <button className="hero-action" onClick={() => { setModal(null); go("products"); }}>Browse products</button>
+                  </>
+                ) : <p role="status">Loading product details…</p>}
+              </>
+            )}
             {modal?.type === "3d" && (
               <Suspense fallback={<div className="catalog-loading">Loading product viewer…</div>}>
                 <Product3DViewer
@@ -2813,6 +2729,7 @@ export default function App() {
                 <button className="modal-close" aria-label="Close craft details" onClick={() => setModal(null)}>×</button>
                 <p className="eyebrow">{modal.product.state} craft edit</p>
                 <h2>{modal.product.craft}</h2>
+                <ProductShare key={modal.product.id} product={modal.product} />
                 <p>{modal.product.description}</p>
                 <button className="hero-action" onClick={() => browseRelatedListings(modal.product)}>Browse maker listings</button>
               </>
@@ -3254,7 +3171,7 @@ export default function App() {
                 </div>
               </>
             )}
-            {modal === "account" && (
+            {isAccountModal && (
               <>
                 <button className="modal-close" onClick={() => setModal(null)}>
                   ×
@@ -3262,6 +3179,8 @@ export default function App() {
                 {account ? (
                   <Suspense fallback={<div className="catalog-loading">Loading account…</div>}>
                     <AccountSection
+                      key={account.id}
+                      initialTab={modal?.initialTab}
                       account={account}
                       isVendor={account.accountType === "vendor"}
                       vendorProducts={vendorProducts}
@@ -3291,6 +3210,10 @@ export default function App() {
                       onAddToBag={add}
                       onReorder={reorderItems}
                       onBuyNow={() => setModal("checkout")}
+                      onStartShopping={() => {
+                        setModal(null);
+                        go("products");
+                      }}
                       onOpenVendorPanel={() => {
                         setVendorRoute(true);
                         navigate("/vendor");
@@ -3298,11 +3221,12 @@ export default function App() {
                       }}
                       onLogout={logout}
                       orders={orders}
+                      ordersLoadState={ordersLoadState}
                       onCancelOrder={cancelCustomerOrder}
                       onRequestOrderItemReturn={requestOrderItemReturn}
                       onRequestRefundAdminReview={requestOrderItemRefundAdminReview}
                       onRequestOrderItemCancellation={requestOrderItemCancellation}
-                      onRefreshOrders={() => customerOrdersRefreshRef.current?.()}
+                      onRefreshOrders={refreshCustomerOrders}
                       onListSupportMessages={listSupportMessages}
                       onGetSupportUnreadCount={getSupportUnreadCount}
                       onCreateSupportMessage={createSupportMessage}
@@ -3363,6 +3287,7 @@ export default function App() {
                             </span>
                           </div>
                           <div className="wishlist-item__actions">
+                            <ProductShare product={p} />
                             {!p.regional && <button
                               className="buy-now"
                               onClick={() => {
@@ -3866,6 +3791,7 @@ export default function App() {
                 <h2>
                   Craft journey <em>in motion.</em>
                 </h2>
+                {orderLoadNotice}
                 {orders.length > 1 && (
                   <label className="tracking-order-select">
                     Choose an order
@@ -3881,12 +3807,12 @@ export default function App() {
                     </select>
                   </label>
                 )}
-                <div className="track-code">
-                  <span>ORDER ID</span>
-                  <strong>{trackedOrder?.id || "No order selected"}</strong>
-                </div>
                 {trackedOrder ? (
                   <>
+                    <div className="track-code">
+                      <span>ORDER ID</span>
+                      <strong>{trackedOrder.id}</strong>
+                    </div>
                     <p className="tracking-order-status">
                       Current order status: <strong>{trackedOrder.status}</strong>
                     </p>
@@ -3939,15 +3865,15 @@ export default function App() {
                     <button
                       type="button"
                       className="tracking-refresh"
-                      onClick={() => customerOrdersRefreshRef.current?.()}
+                      onClick={refreshCustomerOrders}
+                      disabled={ordersLoadState === "loading"}
                     >
                       Refresh tracking status
                     </button>
                   </>
-                ) : (
+                ) : !orderLoadNotice && (
                   <p className="tracking-empty">
-                    Sign in and place an order to see its real maker and delivery
-                    updates here. Tracking is not available for a made-up order ID.
+                    {customerId ? "Your orders will appear here after checkout." : "Sign in to track your orders."}
                   </p>
                 )}
               </>
@@ -4550,13 +4476,7 @@ export default function App() {
             {modal === "support" && (
               <SupportModal
                 onClose={() => setModal(null)}
-                onGoToOrders={
-                  account
-                    ? () => {
-                        setModal("account");
-                      }
-                    : null
-                }
+                onGoToOrders={customerId ? () => setModal({ type: "account", initialTab: "Orders" }) : null}
               />
             )}
             {modal === "about" && (
@@ -4602,7 +4522,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {reviewProduct && modal !== "account" && (
+      {reviewProduct && !isAccountModal && (
         <Suspense fallback={null}>
           <ReviewForm
             product={reviewProduct}

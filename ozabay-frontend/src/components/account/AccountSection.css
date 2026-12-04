@@ -185,6 +185,44 @@
 
 /* ——— orders ——— */
 .account-section__order-list{display:flex;flex-direction:column;gap:16px}
+.account-section__order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.account-section__order-filters label {
+  display: grid;
+  flex: 1 1 9rem;
+  min-width: 0;
+  gap: 6px;
+  color: var(--deep);
+  font: 500 .875rem var(--sans);
+}
+.account-section__order-filters label:first-child { flex: 2 1 15rem; }
+.account-section__order-filters :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #adb8c6;
+  border-radius: var(--acc-border-radius);
+  background-color: #fff;
+  color: var(--deep);
+  font: 1rem var(--sans);
+}
+.account-section__order-filters select {
+  appearance: none;
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23344963' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+}
+.account-section__order-filters :focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 2px;
+}
 .account-section__order-card{border:1px solid var(--acc-line);background:#fff;border-radius:var(--acc-border-radius);padding:20px;margin-bottom:8px;box-shadow:var(--acc-shadow);transition:transform .3s var(--acc-ease),box-shadow .3s var(--acc-ease)}
 .account-section__order-card:hover{transform:translateY(-3px);box-shadow:0 16px 38px -10px rgba(7,26,54,.14)}
 .account-section__order-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
@@ -215,7 +253,7 @@
 .account-section__order-message{margin:0;padding:12px 14px;border-radius:10px;background:#fff7ec;color:#936c24;font-size:13px;line-height:1.5}
 .account-section__order-message--error{background:#fdeeee;color:#a33232}
 .account-section__order-actions{display:flex;justify-content:flex-end;margin-top:14px;padding-top:12px;border-top:1px solid var(--acc-line)}
-.account-section__order-actions{gap:9px}
+.account-section__order-actions{gap:9px;flex-wrap:wrap}
 .account-section__support-form{display:grid;grid-template-columns:minmax(160px,.35fr) 1fr;gap:14px;margin:18px 0 24px;padding:20px;border:1px solid var(--acc-line);border-radius:var(--acc-border-radius);background:#fff}
 .account-section__support-form label{display:flex;flex-direction:column;gap:8px;color:#6b7480;font-size:11px;font-weight:500}
 .account-section__support-form select,.account-section__support-form input,.account-section__support-form textarea{width:100%;border:1px solid var(--acc-line);border-radius:var(--acc-border-radius);background:#fff;color:var(--deep);padding:12px 14px;font:14px var(--sans)}
