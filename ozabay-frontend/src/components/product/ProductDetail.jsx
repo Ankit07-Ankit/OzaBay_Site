@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { VIDEOS } from "../../data/assets.js";
 import { apiUrl } from "../../utils/api.js";
-import ProductShare from "./ProductShare.jsx";
 
 export default function ProductDetail({
   product,
+  actions,
   onClose,
   onAdd,
   onView3D,
@@ -235,7 +235,7 @@ export default function ProductDetail({
             {product.category}{product.city ? ` · ${product.city}` : ""}
           </p>
           <h2>{product.name}</h2>
-          <ProductShare product={product} />
+          {actions}
           <div className="pdp-price-row">
             <strong>{product.price}</strong>
             {product.regularPrice && <del>{product.regularPrice}</del>}

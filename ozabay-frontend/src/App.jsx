@@ -3,7 +3,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Navbar from "./components/Navbar/Navbar.jsx";
 import Hero from "./components/Hero/Hero.jsx";
 import OrderLoadNotice from "./components/account/OrderLoadNotice.jsx";
+import CatalogSearch from "./components/product/CatalogSearch.jsx";
+import { catalogStates, normalizeSearchText, searchCatalog } from "./utils/catalogSearch.js";
 import ProductShare from "./components/product/ProductShare.jsx";
+import ProductComparison from "./components/product/ProductComparison.jsx";
+import { comparisonLimit, useProductComparison } from "./hooks/useProductComparison.js";
 import Reveal from "./components/shared/Reveal.jsx";
 import TiltCard from "./components/shared/TiltCard.jsx";
 import CustomDesignUpload, { referenceAccept, referenceError, useReferencePreview } from "./components/custom/CustomDesignUpload.jsx";
@@ -68,49 +72,6 @@ const isRegional = (product) => product.regional || regionalProductsById.has(Str
 
 const tokenRefreshes = new Map();
 const emptyOrders = [];
-
-const normalizeSearchText = (value) =>
-  String(value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-
-const getProductSearchScore = (product, normalizedQuery) => {
-  if (!normalizedQuery) return 0;
-
-  const fields = {
-    name: normalizeSearchText(product.name),
-    category: normalizeSearchText(product.category),
-    maker: normalizeSearchText(product.artisan),
-    details: normalizeSearchText(
-      [
-        product.description,
-        product.story,
-        product.city,
-        product.material,
-        product.offer,
-      ]
-        .filter(Boolean)
-        .join(" "),
-    ),
-  };
-  const allText = Object.values(fields).join(" ");
-  const terms = normalizedQuery.split(/\s+/);
-  if (terms.some((term) => !allText.includes(term))) return null;
-
-  let score = fields.name === normalizedQuery ? 100 : 0;
-  if (fields.name.startsWith(normalizedQuery)) score += 50;
-  if (fields.name.includes(normalizedQuery)) score += 30;
-
-  for (const term of terms) {
-    if (fields.name.includes(term)) score += 12;
-    else if (fields.category.includes(term)) score += 8;
-    else if (fields.maker.includes(term)) score += 6;
-    else score += 2;
-  }
-  return score;
-};
 
 // ——— Support Modal ———————————————————————————————————————
 function SupportModal({ onClose, onGoToOrders }) {
@@ -351,6 +312,8 @@ export default function App() {
   const [minStars, setMinStars] = useState(0);
   const [query, setQuery] = useState("");
   const [priceBand, setPriceBand] = useState(null);
+  const [originFilter, setOriginFilter] = useState("");
+  const [discountOnly, setDiscountOnly] = useState(false);
   const [localModal, setLocalModal] = useState(null);
   const [movedRegionalItems, setMovedRegionalItems] = useState(false);
   const [leaving, setLeaving] = useState([]);
@@ -391,6 +354,8 @@ export default function App() {
   const [registeredProductsLoaded, setRegisteredProductsLoaded] =
     useState(false);
   const [registeredProductsError, setRegisteredProductsError] = useState("");
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const retryCatalog = () => setCatalogAttempt((attempt) => attempt + 1);
   const [vendorProducts, setVendorProducts] = useState([]);
   const [vendorProductsLoaded, setVendorProductsLoaded] = useState(false);
   const [reviewSummaries, setReviewSummaries] = useState({});
@@ -483,6 +448,7 @@ export default function App() {
     () => new Map(catalogProducts.map((product) => [product.id, product])),
     [catalogProducts],
   );
+  const comparison = useProductComparison(listingsById, registeredProductsLoaded);
   const linkedProductId = location.pathname === "/" && !vendorRoute
     ? new URLSearchParams(location.search).get("product")
     : null;
@@ -506,32 +472,14 @@ export default function App() {
   const artisanFilm = modal?.type === "artisan"
     ? MAKER_STORIES.find((story) => story.maker === modal.artisan.name)
     : null;
-  const normalizedQuery = useMemo(() => normalizeSearchText(query), [query]);
-  const scoredProducts = useMemo(
-    () =>
-      catalogProducts.map((product, index) => ({
-        product,
-        index,
-        score: getProductSearchScore(product, normalizedQuery),
-      })),
-    [catalogProducts, normalizedQuery],
-  );
-  const searchMatches = useMemo(
-    () =>
-      scoredProducts
-        .filter((result) => result.score !== null)
-        .sort(
-          (first, second) =>
-            second.score - first.score || first.index - second.index,
-        )
-        .map(({ product }) => product),
-    [scoredProducts],
-  );
-  const searchResults = searchMatches.slice(0, 12);
+  const searchMatches = useMemo(() => searchCatalog(catalogProducts, query), [catalogProducts, query]);
+  const craftStates = useMemo(() => catalogStates(catalogProducts), [catalogProducts]);
   const shown = useMemo(() => {
     const list = searchMatches.filter(
       (p) =>
         (filter === "All" || p.category === filter) &&
+        (!originFilter || normalizeSearchText(p.craftState) === originFilter) &&
+        (!discountOnly || p.discountPercent > 0) &&
         (!priceBand ||
           ((priceBand.min == null || p.priceValue >= priceBand.min) &&
             (priceBand.max == null || p.priceValue < priceBand.max))) &&
@@ -547,8 +495,8 @@ export default function App() {
           (reviewSummaries[a.id]?.averageRating || 0),
       );
     return list;
-  }, [searchMatches, filter, sort, priceBand, minStars, reviewSummaries]);
-  const hasCatalogFilters = Boolean(query || priceBand || minStars || filter !== "All");
+  }, [searchMatches, filter, originFilter, discountOnly, sort, priceBand, minStars, reviewSummaries]);
+  const hasCatalogFilters = Boolean(query || priceBand || minStars || originFilter || discountOnly || filter !== "All");
   const visible = shown.slice(0, page * perPage);
   const totalPages = Math.max(1, Math.ceil(shown.length / perPage));
   const cartCount = cart.reduce((n, p) => n + p.qty, 0);
@@ -682,7 +630,7 @@ export default function App() {
   }, [account?.accountType, navigate]);
   useEffect(() => {
     setPage(1);
-  }, [filter, query, sort, priceBand, minStars]);
+  }, [filter, query, originFilter, discountOnly, sort, priceBand, minStars]);
   useEffect(() => {
     if (cartOwner !== (account?.id || null)) return;
     if (!account?.id) {
@@ -779,11 +727,12 @@ export default function App() {
   useEffect(() => {
     if (vendorRoute) return;
     let cancelled = false;
+    setRegisteredProductsLoaded(false);
     setRegisteredProductsError("");
     fetch(apiUrl("/api/products"))
       .then(async (response) => {
         const result = await response.json().catch(() => ({}));
-        if (!response.ok)
+        if (!response.ok || !Array.isArray(result.products))
           throw new Error(result.message || "Unable to load maker products.");
         return result.products;
       })
@@ -798,7 +747,7 @@ export default function App() {
               id: `vendor-${product._id}`,
               name: product.name,
               category: product.category,
-              craftState: product.craftState || "",
+              craftState: product.craftState?.trim() || "",
               refundsEnabled: product.refundsEnabled === true,
               priceValue,
               price: money(priceValue),
@@ -811,6 +760,7 @@ export default function App() {
               artisan: product.vendorId?.name || "OzaBay maker",
               material: "Handmade",
               offer: product.offer,
+              discountPercent: product.discountPercent || 0,
               regularPrice: product.discountPercent ? money(product.price) : "",
               vendorProduct: true,
             };
@@ -824,7 +774,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [vendorRoute]);
+  }, [vendorRoute, catalogAttempt]);
   useEffect(() => {
     if (!registeredProductsLoaded || !savedProductsLoadedRef.current) return;
     const activeVendorProductIds = new Set(
@@ -995,6 +945,18 @@ export default function App() {
     });
   const toggleWish = (p) => {
     toggleWishDirect(p);
+  };
+  const productDetailActions = (product) => {
+    const saved = wish.some((id) => String(id) === String(product.id));
+    return (
+      <div className="product-detail-actions" key={product.id}>
+        <ProductShare product={product} />
+        <button type="button" className="favorite-toggle" aria-label={`Save ${product.name} to favorites`}
+          aria-pressed={saved} onClick={() => toggleWish(product)}>
+          {saved ? "Saved to favorites" : "Save to favorites"}
+        </button>
+      </div>
+    );
   };
   const canSaveForLater = (product) => listingsById.has(product.id);
   const saveForLater = (product) => {
@@ -1631,11 +1593,13 @@ export default function App() {
       engraving: "",
       notes: "",
     });
-  const resetCatalogFilters = (category = "All") => {
+  const resetCatalogFilters = (category = "All", query = "") => {
     setFilter(category);
     setPriceBand(null);
     setMinStars(0);
-    setQuery("");
+    setOriginFilter("");
+    setDiscountOnly(false);
+    setQuery(query);
   };
   const openCollection = (category) => {
     resetCatalogFilters(category);
@@ -1827,13 +1791,6 @@ export default function App() {
             )}
             <CraftFilm />
             <MakerStories />
-            {registeredProductsError && (
-              <div className="oz-container">
-                <p className="registered-products__error" role="alert">
-                  {registeredProductsError}
-                </p>
-              </div>
-            )}
             {reviewSummaryError && (
               <div className="oz-container">
                 <p className="registered-products__error" role="alert">
@@ -1925,13 +1882,13 @@ export default function App() {
                         Made for <em>slow living.</em>
                       </h2>
                     </div>
-                    <p>
+                    {!registeredProductsError && <p>
                       {registeredProductsLoaded
                         ? registeredProducts.length > 0
                           ? `${registeredProducts.length} ${registeredProducts.length === 1 ? "piece" : "pieces"} across the marketplace. Explore maker listings with product stories, 3D views and state-wise craft collections.`
                           : "Makers are setting up their listings — check back soon."
                         : "Loading maker listings…"}
-                    </p>
+                    </p>}
                   </div>
                 </Reveal>
                 <div className="catalog-toolbar">
@@ -1939,7 +1896,7 @@ export default function App() {
                     <input
                       type="search"
                       aria-label="Search marketplace listings"
-                      placeholder="Search pieces, crafts or makers"
+                      placeholder="Search pieces, makers or states"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                     />
@@ -1962,7 +1919,12 @@ export default function App() {
                     ))}
                   </div>
                   <div className="catalog-tools">
-                    <span role="status">{shown.length} {shown.length === 1 ? "piece" : "pieces"}</span>
+                    {registeredProductsLoaded && <span role="status">{shown.length} {shown.length === 1 ? "piece" : "pieces"}</span>}
+                    <select aria-label="Filter by state of origin" value={originFilter}
+                      onChange={(event) => setOriginFilter(event.target.value)}>
+                      <option value="">All states</option>
+                      {craftStates.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+                    </select>
                     <select
                       aria-label="Filter by price"
                       value={priceBand?.label || ""}
@@ -1984,6 +1946,10 @@ export default function App() {
                       <option value="price-high">Price: high to low</option>
                       <option value="name">Name</option>
                     </select>
+                    <label className="catalog-discount">
+                      <input type="checkbox" checked={discountOnly} onChange={(event) => setDiscountOnly(event.target.checked)} />
+                      Discounted pieces
+                    </label>
                   </div>
                   {/* Star filter chips */}
                   <div className="star-filter-row">
@@ -2001,6 +1967,12 @@ export default function App() {
                     ))}
                   </div>
                 </div>
+                {registeredProductsError && (
+                  <div className="empty-state">
+                    <p className="registered-products__error" role="alert">{registeredProductsError}</p>
+                    <button type="button" className="text-link" onClick={retryCatalog}>Retry loading listings</button>
+                  </div>
+                )}
                 {/* Loading state */}
                 {!registeredProductsLoaded && !registeredProductsError && (
                   <div className="catalog-loading">
@@ -2058,7 +2030,8 @@ export default function App() {
                             role="button"
                             tabIndex="0"
                             onKeyDown={(event) => {
-                              if (event.key === "Enter" || event.key === " ") {
+                              if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                                event.preventDefault();
                                 setModal({ type: "product", product });
                               }
                             }}
@@ -2118,7 +2091,7 @@ export default function App() {
                             <div>
                               <span>
                                 {product.artisan}
-                                {product.city ? ` · ${product.city}` : ""}
+                                {product.craftState ? ` · ${product.craftState}` : ""}
                               </span>
                               <h3>{product.name}</h3>
                               <p>
@@ -2130,7 +2103,10 @@ export default function App() {
                                     : ""}
                               </p>
                             </div>
-                            <strong>{product.price}</strong>
+                            <div className="catalog-card-price">
+                              <strong>{product.price}</strong>
+                              {product.regularPrice && <del aria-label={`Original price ${product.regularPrice}`}>{product.regularPrice}</del>}
+                            </div>
                           </div>
                           <div className="product-card__actions">
                             <button
@@ -2143,6 +2119,16 @@ export default function App() {
                             </button>
                             <ProductShare product={product} />
                           </div>
+                          <label className="compare-choice">
+                            <input
+                              type="checkbox"
+                              aria-label={`Compare ${product.name}`}
+                              checked={comparison.ids.includes(product.id)}
+                              disabled={comparison.ids.length >= comparisonLimit && !comparison.ids.includes(product.id)}
+                              onChange={() => comparison.toggle(product.id)}
+                            />
+                            Compare
+                          </label>
                         </TiltCard>
                       </Reveal>
                     ))}
@@ -2162,6 +2148,13 @@ export default function App() {
                       Load more pieces ↗
                     </button>
                   </div>
+                )}
+                {comparison.products.length > 0 && (
+                  <ProductComparison
+                    products={comparison.products}
+                    onRemove={comparison.toggle}
+                    onView={(product) => setModal({ type: "product", product })}
+                  />
                 )}
               </div>
             </section>
@@ -2702,7 +2695,7 @@ export default function App() {
                 {registeredProductsError ? (
                   <>
                     <h2>Couldn’t load this product.</h2>
-                    <button className="hero-action" onClick={() => window.location.reload()}>Try again</button>
+                    <button className="hero-action" onClick={retryCatalog}>Try again</button>
                   </>
                 ) : registeredProductsLoaded ? (
                   <>
@@ -2729,7 +2722,7 @@ export default function App() {
                 <button className="modal-close" aria-label="Close craft details" onClick={() => setModal(null)}>×</button>
                 <p className="eyebrow">{modal.product.state} craft edit</p>
                 <h2>{modal.product.craft}</h2>
-                <ProductShare key={modal.product.id} product={modal.product} />
+                {productDetailActions(modal.product)}
                 <p>{modal.product.description}</p>
                 <button className="hero-action" onClick={() => browseRelatedListings(modal.product)}>Browse maker listings</button>
               </>
@@ -2740,6 +2733,7 @@ export default function App() {
                   key={modal.product.id || modal.product.name}
                   product={modal.product}
                   reviewRefreshToken={reviewRefreshToken}
+                  actions={productDetailActions(modal.product)}
                   account={account}
                   requestAuthenticatedApi={requestAuthenticatedApi}
                   onSignIn={() => {
@@ -3090,86 +3084,22 @@ export default function App() {
               </>
             )}
             {modal === "search" && (
-              <>
-                <button className="modal-close" onClick={() => setModal(null)}>
-                  ×
-                </button>
-                <p className="eyebrow">Search OzaBay</p>
-                <h2>
-                  Find a <em>piece.</em>
-                </h2>
-                <div className="search-field">
-                  <input
-                    className="search-input"
-                    type="search"
-                    aria-label="Search products"
-                    autoFocus
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && searchResults[0]) {
-                        event.preventDefault();
-                        setModal({
-                          type: "product",
-                          product: searchResults[0],
-                        });
-                      }
-                    }}
-                    placeholder="Search by product, craft, maker, place…"
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      className="search-clear"
-                      onClick={() => setQuery("")}
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <div className="search-results" aria-live="polite">
-                  {!query.trim() ? (
-                    <p className="search-results__message">
-                      Search names, crafts, makers, locations, or product
-                      details.
-                    </p>
-                  ) : searchResults.length ? (
-                    <>
-                      <p className="search-results__count">
-                        {searchMatches.length}{" "}
-                        {searchMatches.length === 1
-                          ? "matching piece"
-                          : "matching pieces"}
-                        {searchMatches.length > searchResults.length
-                          ? ` · showing the best ${searchResults.length}`
-                          : ""}
-                      </p>
-                      {searchResults.map((product) => (
-                        <button
-                          key={product.id}
-                          type="button"
-                          aria-label={`View ${product.name}, ${product.category}, ${product.price}`}
-                          onClick={() => setModal({ type: "product", product })}
-                        >
-                          <img loading="lazy" decoding="async" src={product.image} alt="" />
-                          <span>
-                            {product.name}
-                            <small>
-                              {product.category} · {product.artisan}
-                            </small>
-                          </span>
-                          <strong>{product.price}</strong>
-                        </button>
-                      ))}
-                    </>
-                  ) : (
-                    <p className="search-results__message">
-                      No matching products yet. Try a shorter name, craft,
-                      maker, or location.
-                    </p>
-                  )}
-                </div>
-              </>
+              <CatalogSearch
+                products={catalogProducts}
+                initialQuery={query}
+                loading={!registeredProductsLoaded}
+                error={registeredProductsError}
+                onRetry={retryCatalog}
+                onClose={() => setModal(null)}
+                onProduct={(product) => setModal({ type: "product", product })}
+                onViewResults={(term) => {
+                  resetCatalogFilters("All", term);
+                  setSort("featured");
+                  setPage(1);
+                  setModal(null);
+                  go("products");
+                }}
+              />
             )}
             {isAccountModal && (
               <>

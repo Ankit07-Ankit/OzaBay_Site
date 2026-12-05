@@ -2086,6 +2086,12 @@ body{overflow-x:hidden}
 .catalog-tools { flex-wrap: wrap; }
 .catalog-tools select { max-width: 100%; font-size: .875rem; }
 .catalog-tools select:focus-visible { outline: 2px solid var(--navy); }
+.catalog-discount { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; color: var(--navy); font: .875rem var(--sans); cursor: pointer; }
+.catalog-discount input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--navy); }
+.catalog-card-price { display: grid; align-content: start; justify-items: end; gap: .25rem; white-space: nowrap; }
+.catalog-card-price strong { font: 400 1.125rem var(--serif); }
+.catalog-card-price del { color: #596677; font: .875rem var(--sans); }
+.search-view-all { margin-top: 1rem; }
 .star-filter-row{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
 .star-filter-row__label{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8a919c}
 .star-chip{border:1px solid var(--line);background:#fff;color:var(--navy);padding:6px 12px;font-size:11px;cursor:pointer;transition:background .2s,color .2s}
